@@ -761,7 +761,8 @@ namespace keepass2android
       var donateItem = menu.FindItem(Resource.Id.menu_donate);
       if (donateItem != null)
       {
-        donateItem.SetVisible(ShowDonateOption(ctx));
+        // Fork: no donate entry anywhere in the app.
+        donateItem.SetVisible(false);
       }
     }
 
