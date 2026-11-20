@@ -541,18 +541,14 @@ namespace keepass2android
         new AppLanguageManager(this, languagePref, supportedLocales);
 
 
+        // Fork: donating is gone, so are its two display options.
         var displayPrefScreen = ((PreferenceScreen)FindPreference(GetString(Resource.String.display_prefs_key)));
-        if (!Util.HasDonationOption)
+        foreach (var donateKey in new[] { Resource.String.NoDonateOption_key, Resource.String.NoDonationReminder_key })
         {
-          //the donate menu is always hidden, so the option to hide it is meaningless
-          var noDonateOptionPref = FindPreference(GetString(Resource.String.NoDonateOption_key));
-          displayPrefScreen.RemovePreference(noDonateOptionPref);
+          var donatePref = FindPreference(GetString(donateKey));
+          if (donatePref != null)
+            donatePref.Parent?.RemovePreference(donatePref);
         }
-        else
-        {
-          PrepareNoDonatePreference(Activity, FindPreference(GetString(Resource.String.NoDonateOption_key)));
-        }
-        PrepareNoDonationReminderPreference(Activity, displayPrefScreen, FindPreference(GetString(Resource.String.NoDonationReminder_key)));
 
         FindPreference(GetString(Resource.String.design_key)).PreferenceChange += (sender, args) =>
         {

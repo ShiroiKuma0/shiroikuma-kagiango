@@ -1025,8 +1025,8 @@ namespace keepass2android
       {
         Util.StartDonation(this);
       };
-      FindViewById(Resource.Id.btn_nav_donate).Visibility =
-          Util.ShowDonateOption(this) ? ViewStates.Visible : ViewStates.Gone;
+      // Fork: no donate entry anywhere in the app.
+      FindViewById(Resource.Id.btn_nav_donate).Visibility = ViewStates.Gone;
       FindViewById(Resource.Id.btn_nav_about).Click += (sender, args) =>
       {
         AboutDialog dialog = new AboutDialog(this);
