@@ -1594,7 +1594,7 @@ namespace keepass2android
           GetString(Resource.String.attach_browse_file),
           GetString(Resource.String.attach_take_photo)
         };
-        new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this)
+        var attachBuilder = new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this)
           .SetTitle(Resource.String.add_binary)
           .SetItems(items, (dlgSender, dlgArgs) =>
           {
@@ -1609,8 +1609,10 @@ namespace keepass2android
                 new Intent(this, typeof(CapturePhotoActivity)),
                 Intents.RequestCodeCameraCapture);
             }
-          })
-          .Show();
+          });
+        // Fork (白い熊 鍵暗号 UI): two actions, each opening a picker — pills with their icons.
+        Theming.Kp2aTheme.ShowActionList(attachBuilder, position => new Theming.ListRow(Theming.IconRole.Message,
+          position == 0 ? Resource.Drawable.baseline_file_open_24 : Resource.Drawable.baseline_camera_alt_24, true));
       };
 
       binariesGroup.AddView(addBinaryButton, layoutParams);

@@ -35,7 +35,8 @@ namespace keepass2android.Theming
             var seekG = view.FindViewById<SeekBar>(Resource.Id.seek_g);
             var seekB = view.FindViewById<SeekBar>(Resource.Id.seek_b);
 
-            int argb = (initialArgb == ThemeColors.ThemeUnset) ? unchecked((int)0xFF000000) : initialArgb;
+            // a role with nothing stored starts from the page ground
+            int argb = (initialArgb == ThemeColors.ThemeUnset) ? Kp2aTheme.C(ctx, ThemeSlot.Background).ToArgb() : initialArgb;
             bool updating = false;
 
             void Render(bool moveSeeks)
@@ -91,7 +92,7 @@ namespace keepass2android.Theming
             if (onCleared != null)
                 builder.SetNeutralButton(Resource.String.theme_default, (EventHandler<Android.Content.DialogClickEventArgs>)((s, e) => onCleared()));
 
-            builder.Show();
+            Kp2aTheme.ApplyAlertDialog(builder.Show());
         }
     }
 }

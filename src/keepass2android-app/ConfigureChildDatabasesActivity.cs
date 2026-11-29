@@ -337,8 +337,11 @@ namespace keepass2android
 
 
 
-        var dialog = builder.Create();
-        dialog.Show();
+        // Fork (白い熊 鍵暗号 UI): an action list of pills — an open database, or the file chooser.
+        int openOther = items.Count - 1;
+        keepass2android.Theming.Kp2aTheme.ShowActionList(builder, position => position == openOther
+            ? new keepass2android.Theming.ListRow(keepass2android.Theming.IconRole.Connect, Resource.Drawable.baseline_folder_open_24, true)
+            : new keepass2android.Theming.ListRow(keepass2android.Theming.IconRole.Connect, Resource.Drawable.baseline_link_24));
       };
     }
 

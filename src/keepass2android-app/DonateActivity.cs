@@ -234,7 +234,7 @@ namespace keepass2android
         }
         catch (ActivityNotFoundException)
         {
-          Toast.MakeText(this, uri.ToString(), ToastLength.Long)!.Show();
+          keepass2android.Theming.SkToast.MakeText(this, uri.ToString(), ToastLength.Long)!.Show();
         }
         return;
       }

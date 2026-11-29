@@ -253,12 +253,12 @@ namespace keepass2android
           Handler handler = new Handler(Looper.MainLooper);
           handler.Post(() =>
                   {
-                    PopupMenu popupMenu = new PopupMenu(context, view.FindViewById(Resource.Id.group_name_vdots));
+                    // Fork (白い熊 鍵暗号 UI): an AppCompat popup, so its rows are the fork's pill rows.
+                    var popupMenu = new AndroidX.AppCompat.Widget.PopupMenu(context, view.FindViewById(Resource.Id.group_name_vdots));
 
-                    AccessManager.PreparePopup(popupMenu);
                     int remove = 0;
                     int edit = 1;
-                    popupMenu.Menu.Add(0, remove, 0, context.GetString(Resource.String.remove_from_filelist)).SetIcon(Resource.Drawable.baseline_delete_24);
+                    popupMenu.Menu.Add(keepass2android.Theming.SkMenuPills.Group(keepass2android.Theming.IconRole.Delete), remove, 0, context.GetString(Resource.String.remove_from_filelist)).SetIcon(Resource.Drawable.baseline_delete_24);
 
                     TextView textView = view.FindViewById<TextView>(Resource.Id.file_filename);
 
@@ -266,11 +266,11 @@ namespace keepass2android
                     IOConnectionInfo ioc = new IOConnectionInfo { Path = filename };
                     if (FileSelectHelper.CanEditIoc(ioc))
                     {
-                      popupMenu.Menu.Add(0, edit, 0, context.GetString(Resource.String.edit)).SetIcon(Resource.Drawable.baseline_edit_24);
+                      popupMenu.Menu.Add(keepass2android.Theming.SkMenuPills.Group(keepass2android.Theming.IconRole.Message, true), edit, 0, context.GetString(Resource.String.edit)).SetIcon(Resource.Drawable.baseline_edit_24);
                     }
 
 
-                    popupMenu.MenuItemClick += delegate (object sender2, PopupMenu.MenuItemClickEventArgs args2)
+                    popupMenu.MenuItemClick += delegate (object sender2, AndroidX.AppCompat.Widget.PopupMenu.MenuItemClickEventArgs args2)
                             {
                               if (args2.Item.ItemId == remove)
                               {
@@ -302,7 +302,7 @@ namespace keepass2android
 
                               }
                             };
-                    popupMenu.Show();
+                    keepass2android.Theming.SkMenuPills.Show(popupMenu, view.FindViewById(Resource.Id.group_name_vdots));
                   });
         };
 
@@ -599,7 +599,8 @@ namespace keepass2android
       Android.Util.Log.Debug("KP2A", "OnActCreated");
 
       RefreshList();
-      RegisterForContextMenu(ListView);
+      // Fork (白い熊 鍵暗号 UI): no RegisterForContextMenu — nothing ever filled that platform menu;
+      // the actions of a row are the pill popup behind its ⋮ button.
 
     }
 

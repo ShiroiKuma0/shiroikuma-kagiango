@@ -656,6 +656,8 @@ namespace keepass2android
           builder.SetCancelable(false);
           Dialog dialog = builder.Create();
           dialog.Show();
+          // Fork (白い熊 鍵暗号 UI): clearing the cache deletes — the red main pill.
+          keepass2android.Theming.Kp2aTheme.ApplyAlertDialog(dialog, true);
         }
       }
 

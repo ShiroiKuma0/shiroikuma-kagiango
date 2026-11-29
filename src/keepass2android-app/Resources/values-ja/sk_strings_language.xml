@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 白い熊 鍵暗号: アプリの言語の選択（Theming/SkLanguage.cs）の文字列。 -->
+<resources>
+  <string name="sk_lang_row_label">言語: %1$s</string>
+  <string name="sk_lang_system_default">システムの既定</string>
+</resources>

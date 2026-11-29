@@ -31,8 +31,9 @@ using keepass2android.Theming;
 namespace keepass2android
 {
     /// <summary>
-    /// The "白い熊 鍵暗号 UI" page: a programmatically-built, deeply-indented list of sections,
-    /// subgroups, colour rows and font (family / weight / size / live sample) rows.
+    /// The "白い熊 鍵暗号 UI" page: a folding accordion built in code — the link to the
+    /// app's settings, the draggable chip index, and the sections with their colour roles (a swatch
+    /// row each), font rows, switches and action pills.
     /// </summary>
     [Activity(Label = "@string/shiroikuma_ui_category",
         Theme = "@style/Kp2aTheme_BlueNoActionBar",
@@ -44,11 +45,13 @@ namespace keepass2android
         private const int ReqImportFont = 0x5C01;
 
         private static readonly int[] WeightValues = { 0, 100, 300, 400, 500, 600, 700, 900 };
-        private static readonly string[] WeightLabels = { "Default", "Thin 100", "Light 300", "Regular 400", "Medium 500", "SemiBold 600", "Bold 700", "Black 900" };
         private static readonly int[] SizeValues = { 0, 12, 14, 16, 18, 20, 24, 28, 32, 40 };
 
         private readonly ActivityDesign _design;
         private LinearLayout _container;
+        /// <summary>Where the row builders put their rows: the page itself, or the body of a section.</summary>
+        private LinearLayout _target;
+        private AndroidX.Core.Widget.NestedScrollView _scroll;
         private int _baseStartPx;
         private int _stepPx;
         private string _pendingFontKey;
@@ -68,9 +71,6 @@ namespace keepass2android
         private TextView _backupDirSummary;
         private TextView _automationTokenSummary;
         private View _automationTokenRow;
-
-        /// <summary>The warning colour for "no backup directory set" — the same red the panel uses.</summary>
-        private static readonly Color BackupWarn = new Color(unchecked((int)0xFFFF6666));
 
         public ShiroikumaUiActivity()
         {
@@ -93,9 +93,104 @@ namespace keepass2android
             _baseStartPx = Dp(16);
             _stepPx = Resources.GetDimensionPixelSize(Resource.Dimension.theme_indent_step);
             _container = FindViewById<LinearLayout>(Resource.Id.theme_container);
+            _scroll = _container.Parent as AndroidX.Core.Widget.NestedScrollView;
             new Util.InsetListener(_container).Apply();
 
             BuildPage();
+        }
+
+        // ---- the sections ---------------------------------------------------------------------------
+
+        /// <summary>
+        /// One top-level section of the page. Icon and colour are kept here, beside the title, so the
+        /// heading and its chip in the index cannot drift apart.
+        /// </summary>
+        private sealed class Section
+        {
+            public string Key;
+            public string Title;
+            public int IconRes;
+            public ThemeSlot Colour;
+            public Action Build;
+            public LinearLayout Wrapper;
+            public LinearLayout Body;
+            public TextView Chevron;
+            public bool Built;
+        }
+
+        private readonly List<Section> _sections = new List<Section>();
+
+        private Section Sec(string key, int titleRes, int iconRes, ThemeSlot colour, Action build) =>
+            new Section { Key = key, Title = GetString(titleRes), IconRes = iconRes, Colour = colour, Build = build };
+
+        private Section Roles(string key, int titleRes, int iconRes, ThemeSlot colour, SkSection section) =>
+            Sec(key, titleRes, iconRes, colour, () => AddRoles(section));
+
+        /// <summary>
+        /// The sections in their default order. The colour says what kind of thing a section is
+        /// (black-yellow-theme skill, "Section icons"); in this order no two neighbours share one.
+        /// </summary>
+        private List<Section> DefaultSections() => new List<Section>
+        {
+            Sec("language", Resource.String.theme_app_language, Resource.Drawable.sk_ic_globe, ThemeSlot.SectionWords, BuildLanguage),
+            Sec("backup", Resource.String.theme_section_backup, Resource.Drawable.baseline_share_24, ThemeSlot.SectionReach, AddBackupSection),
+            Roles("foundation", Resource.String.sk_sec_foundation, Resource.Drawable.baseline_image_24, ThemeSlot.SectionBase, SkSection.Foundation),
+            Roles("text", Resource.String.sk_sec_text, Resource.Drawable.baseline_edit_24, ThemeSlot.SectionWords, SkSection.Text),
+            Roles("buttons", Resource.String.sk_sec_buttons, Resource.Drawable.baseline_add_circle_outline_24, ThemeSlot.SectionControls, SkSection.Buttons),
+            Roles("dialogs", Resource.String.sk_sec_dialogs, Resource.Drawable.baseline_comment_24, ThemeSlot.SectionReach, SkSection.Dialogs),
+            Roles("switches", Resource.String.sk_sec_switches, Resource.Drawable.baseline_check_24, ThemeSlot.SectionControls, SkSection.Switches),
+            Roles("menus", Resource.String.sk_sec_menus, Resource.Drawable.baseline_more_vert_24, ThemeSlot.SectionReach, SkSection.Menus),
+            Roles("marks", Resource.String.sk_sec_marks, Resource.Drawable.baseline_assignment_add_24, ThemeSlot.SectionControls, SkSection.Marks),
+            Roles("lists", Resource.String.sk_sec_lists, Resource.Drawable.baseline_sort_24, ThemeSlot.SectionFrame, SkSection.Lists),
+            Roles("fields", Resource.String.sk_sec_fields, Resource.Drawable.baseline_password_24, ThemeSlot.SectionWords, SkSection.Fields),
+            Roles("bars", Resource.String.sk_sec_bars, Resource.Drawable.baseline_more_horiz_24, ThemeSlot.SectionFrame, SkSection.Bars),
+            Roles("font", Resource.String.sk_sec_font, Resource.Drawable.baseline_label_24, ThemeSlot.SectionWords, SkSection.GlobalFont),
+            Roles("unlock", Resource.String.theme_section_unlock, Resource.Drawable.baseline_fingerprint_24, ThemeSlot.SectionBase, SkSection.Unlock),
+            Roles("entrylist", Resource.String.theme_section_list, Resource.Drawable.baseline_folder_open_24, ThemeSlot.SectionFrame, SkSection.EntryList),
+            Roles("listicons", Resource.String.theme_section_icons, Resource.Drawable.baseline_account_circle_24, ThemeSlot.SectionBase, SkSection.ListIcons),
+            Roles("fab", Resource.String.theme_section_fab, Resource.Drawable.baseline_add_24, ThemeSlot.SectionControls, SkSection.Fab),
+            Roles("entryview", Resource.String.theme_section_entryview, Resource.Drawable.baseline_vpn_key_24, ThemeSlot.SectionBase, SkSection.EntryView),
+            Roles("messages", Resource.String.sk_sec_messages, Resource.Drawable.baseline_info_24, ThemeSlot.SectionFlash, SkSection.Messages),
+            Roles("settings", Resource.String.theme_section_settings, Resource.Drawable.baseline_settings_24, ThemeSlot.SectionBase, SkSection.SettingsPages),
+            Sec("diagnostics", Resource.String.theme_section_diagnostics, Resource.Drawable.baseline_history_24, ThemeSlot.SectionWarning, BuildDiagnostics),
+            Roles("page", Resource.String.theme_section_page, Resource.Drawable.baseline_favorite_24, ThemeSlot.SectionFrame, SkSection.UiPage),
+            Sec("maintenance", Resource.String.sk_sec_maintenance, Resource.Drawable.baseline_sync_24, ThemeSlot.SectionWarning, BuildMaintenance),
+        };
+
+        // ---- order and fold state (in the default preferences, so they travel in the export) --------
+
+        private static List<string> SplitList(string stored) =>
+            string.IsNullOrEmpty(stored)
+                ? new List<string>()
+                : stored.Split(',').Where(k => k.Length > 0).ToList();
+
+        /// <summary>
+        /// The stored order, with every section it does not know put where the default order has it —
+        /// so a section that arrives with an update (App language, first) is first here too, while an
+        /// order 白い熊 dragged is otherwise left alone.
+        /// </summary>
+        private List<Section> Ordered(List<Section> defaults)
+        {
+            var byKey = defaults.ToDictionary(s => s.Key);
+            var order = SplitList(ThemeConfig.GetString(this, ThemeConfig.SectionOrderKey))
+                .Where(byKey.ContainsKey).Distinct().ToList();
+            for (int i = 0; i < defaults.Count; i++)
+                if (!order.Contains(defaults[i].Key))
+                    order.Insert(Math.Min(i, order.Count), defaults[i].Key);
+            return order.Select(k => byKey[k]).ToList();
+        }
+
+        private HashSet<string> OpenKeys() =>
+            new HashSet<string>(SplitList(ThemeConfig.GetString(this, ThemeConfig.SectionsOpenKey)));
+
+        private void SetOpen(string key, bool open)
+        {
+            var keys = OpenKeys();
+            if (open)
+                keys.Add(key);
+            else
+                keys.Remove(key);
+            ThemeConfig.SetString(this, ThemeConfig.SectionsOpenKey, string.Join(",", keys));
         }
 
         // ---- page construction --------------------------------------------------------------------
@@ -105,85 +200,228 @@ namespace keepass2android
             _container.RemoveAllViews();
             _fontRows.Clear();
             _swatches.Clear();
+            _backupDirSummary = null;
+            _automationTokenSummary = null;
+            _automationTokenRow = null;
+            _target = _container;
 
-            // Export / Import first, as on the Kōjiki UI page: backing the app up is what 白い熊 reaches
-            // for most, and the 保存復元 automation rows belong under it rather than in a section of
-            // their own — every sister app puts backup in the same place.
             // The link to the app's own settings: the first, thick pill, right under the page title.
-            AddPillRow(Resource.String.menu_app_settings, Resource.String.theme_app_settings_desc, 0,
-                main: true, opens: true, () => AppSettingsActivity.Launch(this));
+            AddPillRow(GetString(Resource.String.menu_app_settings), GetString(Resource.String.theme_app_settings_desc), 0,
+                main: true, opens: true, Resource.Drawable.baseline_settings_24, IconRole.View, false,
+                () => AppSettingsActivity.Launch(this));
 
-            AddBackupSection();
+            _sections.Clear();
+            _sections.AddRange(Ordered(DefaultSections()));
+            AddSectionIndex();
 
-            // App language.
-            AddSection(Resource.String.theme_section_language);
-            AddLanguageRow();
+            var open = OpenKeys();
+            foreach (Section section in _sections)
+                AddSection(section, open.Contains(section.Key));
 
-            // The 白い熊 鍵暗号 UI page itself — its background, text colour and font.
-            AddSection(Resource.String.theme_section_page);
-            AddSlot(ThemeSlot.PageBackground, 1);
-            AddSlot(ThemeSlot.PageText, 1);
-            AddSlot(ThemeSlot.PageNote, 1);
+            _target = _container;
+            ApplyPageBackground();
+        }
 
-            AddSection(Resource.String.theme_section_global);
-            AddFontRows(ThemeColors.AppFontKey, 1, Resource.String.theme_app_font);
-            AddPillRow(Resource.String.theme_reset_palette, Resource.String.theme_reset_palette_desc, 1,
-                main: false, opens: false, ResetPalette);
+        /// <summary>
+        /// The index: a wrapping grid of small outlined chips, one for every section, each with its
+        /// section's icon in the section's colour and exactly as wide as its content. A tap unfolds
+        /// the section and scrolls to it; a long press drags the chip, the chips reorder live under
+        /// the finger and the sections follow when it is dropped.
+        /// </summary>
+        private void AddSectionIndex()
+        {
+            var flow = new SkFlowLayout(this);
+            flow.SetPadding(_baseStartPx, Dp(8), Dp(16), Dp(6));
+            Color frame = Kp2aTheme.C(this, ThemeSlot.PageChipFrame);
+            Color ink = Kp2aTheme.C(this, ThemeSlot.PageChipText);
+            foreach (Section section in _sections)
+            {
+                var chip = new TextView(this) { Text = section.Title };
+                chip.SetTextSize(Android.Util.ComplexUnitType.Sp, 13);
+                chip.SetTextColor(ink);
+                ApplyPageFont(chip);
+                chip.SetSingleLine(true);
+                chip.SetPadding(Dp(10), Dp(5), Dp(12), Dp(5));
+                chip.Background = SkPills.Pill(this, frame, Color.Transparent, false);
+                SetLabelIcon(chip, section.IconRes, Kp2aTheme.C(this, section.Colour), floor: false);
+                chip.Tag = section.Key;
+                Section target = section;
+                chip.Click += (s, e) => JumpTo(target);
+                chip.LongClick += (s, e) =>
+                {
+                    var shadow = new View.DragShadowBuilder(chip);
+                    var clip = ClipData.NewPlainText("", "");
+#pragma warning disable CA1416, CA1422
+                    if (Build.VERSION.SdkInt >= BuildVersionCodes.N)
+                        chip.StartDragAndDrop(clip, shadow, chip, 0);
+                    else
+                        chip.StartDrag(clip, shadow, chip, 0);
+#pragma warning restore CA1416, CA1422
+                    chip.Alpha = 0.35f;
+                    e.Handled = true;
+                };
+                flow.AddView(chip, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
+            }
+            flow.SetOnDragListener(new SkChipDragListener(() =>
+            {
+                var keys = new List<string>();
+                for (int i = 0; i < flow.ChildCount; i++)
+                    if (flow.GetChildAt(i).Tag is Java.Lang.String key)
+                        keys.Add(key.ToString());
+                ThemeConfig.SetString(this, ThemeConfig.SectionOrderKey, string.Join(",", keys));
+                BuildPage();
+            }));
+            _container.AddView(flow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        }
 
-            AddSection(Resource.String.theme_section_chrome);
-            AddSlot(ThemeSlot.ToolbarTitle, 1);
-            AddSlot(ThemeSlot.Accent, 1);
+        private void JumpTo(Section section)
+        {
+            Unfold(section, true);
+            _scroll?.Post(() => _scroll.SmoothScrollTo(0, section.Wrapper.Top));
+        }
 
-            AddSection(Resource.String.theme_section_titlebar);
-            AddSlot(ThemeSlot.TitlebarBackground, 1);
-            AddSlot(ThemeSlot.TitlebarText, 1);
-            AddSlot(ThemeSlot.TitlebarIcon, 1);
+        /// <summary>
+        /// A folding section: the 1 px line that stays between sections whether they are folded or
+        /// open, the heading (icon in the section's colour, bold, underlined as wide as its words,
+        /// › folded and ⌄ open at the right), and the rows, built when the section is first opened.
+        /// </summary>
+        private void AddSection(Section section, bool open)
+        {
+            var wrapper = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
+            wrapper.SetPadding(0, Dp(6), 0, Dp(2));
 
-            AddSection(Resource.String.theme_section_unlock);
-            AddSlot(ThemeSlot.UnlockBackground, 1);
-            AddSlot(ThemeSlot.UnlockLabel, 1);
-            AddSlot(ThemeSlot.UnlockPasswordText, 1);
-            AddSlot(ThemeSlot.UnlockButtonText, 1);
-            AddSlot(ThemeSlot.UnlockFilename, 1);
+            var line = new View(this);
+            line.SetBackgroundColor(Kp2aTheme.C(this, ThemeSlot.PageDivider));
+            wrapper.AddView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 1));
 
-            AddSection(Resource.String.theme_section_list);
-            AddSlot(ThemeSlot.ListBackground, 1);
-            AddSubgroup(Resource.String.theme_subgroup_entries, 1);
-            AddSlot(ThemeSlot.EntryTitle, 2);
-            AddSlot(ThemeSlot.EntryUsername, 2);
-            AddSlot(ThemeSlot.EntryGroupPath, 2);
-            AddSubgroup(Resource.String.theme_subgroup_groups, 1);
-            AddSlot(ThemeSlot.GroupTitle, 2);
-            AddSlot(ThemeSlot.GroupSubtitle, 2);
+            Color heading = Kp2aTheme.C(this, ThemeSlot.PageHeading);
+            var header = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Horizontal };
+            header.SetGravity(GravityFlags.CenterVertical);
+            header.SetPadding(_baseStartPx, Dp(8), Dp(16), Dp(4));
+            header.Clickable = true;
+            header.Focusable = true;
 
-            AddSection(Resource.String.theme_section_entryview);
-            AddSlot(ThemeSlot.EntryViewBackground, 1);
-            AddSlot(ThemeSlot.EntryFieldLabel, 1);
-            AddSlot(ThemeSlot.EntryFieldValue, 1);
+            var title = new TextView(this) { Text = section.Title };
+            title.SetTextSize(Android.Util.ComplexUnitType.Sp, 20);
+            title.SetTextColor(heading);
+            ApplyPageFont(title);
+            title.SetTypeface(title.Typeface, TypefaceStyle.Bold);
+            title.PaintFlags |= PaintFlags.UnderlineText;
+            SetLabelIcon(title, section.IconRes, Kp2aTheme.C(this, section.Colour), floor: true);
+            header.AddView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
-            AddSection(Resource.String.theme_section_settings);
-            AddSlot(ThemeSlot.SettingsBackground, 1);
-            AddSlot(ThemeSlot.SettingsTitle, 1);
-            AddSlot(ThemeSlot.SettingsSubtitle, 1);
-            AddSlot(ThemeSlot.SettingsCategory, 1);
+            var chevron = new TextView(this);
+            chevron.SetTextSize(Android.Util.ComplexUnitType.Sp, 22);
+            chevron.SetIncludeFontPadding(false);
+            chevron.SetTextColor(heading);
+            header.AddView(chevron);
+            wrapper.AddView(header);
 
-            AddSection(Resource.String.theme_section_icons);
-            AddSlot(ThemeSlot.IconMain, 1);
-            AddSlot(ThemeSlot.IconSecondary, 1);
+            var body = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
+            wrapper.AddView(body);
 
-            AddSection(Resource.String.theme_section_fab);
-            AddSlot(ThemeSlot.FabBackground, 1);
-            AddSlot(ThemeSlot.FabBorder, 1);
-            AddSlot(ThemeSlot.FabIcon, 1);
+            section.Wrapper = wrapper;
+            section.Body = body;
+            section.Chevron = chevron;
+            section.Built = false;
+            header.Click += (s, e) => Unfold(section, body.Visibility != ViewStates.Visible);
+            _container.AddView(wrapper);
+            Unfold(section, open, store: false);
+        }
 
-            // Diagnostics (diagnostics-ui-settings skill): every trace behind its own switch, off by default.
-            AddSection(Resource.String.theme_section_diagnostics);
+        private void Unfold(Section section, bool open, bool store = true)
+        {
+            if (open && !section.Built)
+            {
+                _target = section.Body;
+                try
+                {
+                    section.Build();
+                }
+                finally
+                {
+                    _target = _container;
+                }
+                section.Built = true;
+            }
+            section.Body.Visibility = open ? ViewStates.Visible : ViewStates.Gone;
+            section.Chevron.Text = open ? "⌄" : "›";
+            if (store)
+                SetOpen(section.Key, open);
+        }
+
+        // ---- what the sections hold -----------------------------------------------------------------
+
+        /// <summary>Every role of a section of the role table, each as a swatch row (and its font rows).</summary>
+        private void AddRoles(SkSection section)
+        {
+            foreach (ColorSlotInfo info in ThemeColors.All)
+            {
+                if (info.Section != section)
+                    continue;
+                switch (info.Slot)
+                {
+                    case ThemeSlot.EntryTitle:
+                        AddSubgroup(Resource.String.theme_subgroup_entries, 1);
+                        break;
+                    case ThemeSlot.GroupTitle:
+                        AddSubgroup(Resource.String.theme_subgroup_groups, 1);
+                        break;
+                    case ThemeSlot.ToolbarTitle:
+                        AddSubgroup(Resource.String.theme_section_chrome, 1);
+                        break;
+                    case ThemeSlot.TitlebarBackground:
+                        AddSubgroup(Resource.String.theme_section_titlebar, 1);
+                        break;
+                    case ThemeSlot.SectionBase:
+                        AddSubgroup(Resource.String.sk_ui_sub_section_icons, 1);
+                        break;
+                }
+                AddSlot(info.Slot, 1);
+            }
+        }
+
+        private void BuildLanguage()
+        {
+            AddPillRow(GetString(Resource.String.sk_lang_row_label, SkLanguage.CurrentLabel(this)),
+                GetString(Resource.String.sk_ui_language_desc), 1, main: true, opens: true,
+                Resource.Drawable.sk_ic_globe, IconRole.View, false,
+                () => SkLanguage.ShowPicker(this, Recreate));
+        }
+
+        /// <summary>Diagnostics (diagnostics-ui-settings skill): every trace behind its own switch, off by default.</summary>
+        private void BuildDiagnostics()
+        {
             var leakRow = AddDetailRow(Resource.String.diag_leaks_title, GetString(Resource.String.diag_leaks_desc), 1,
-                null, out _, out _);
+                null, out _, out _, Resource.Drawable.baseline_history_24, IconRole.View);
             AddTagLine(leakRow, GetString(Resource.String.diag_leaks_tag), GetString(Resource.String.diag_leaks_qualifier));
             AttachSwitch(leakRow, LeakTracer.IsEnabled(this), value => LeakTracer.SetEnabled(this, value));
+        }
 
-            ApplyPageBackground();
+        private void BuildMaintenance()
+        {
+            AddPillRow(GetString(Resource.String.sk_ui_reset_order), GetString(Resource.String.sk_ui_reset_order_desc), 1,
+                main: false, opens: false, Resource.Drawable.baseline_sync_24, IconRole.Connect, false, () =>
+                {
+                    ThemeConfig.SetString(this, ThemeConfig.SectionOrderKey, "");
+                    BuildPage();
+                });
+            AddPillRow(GetString(Resource.String.sk_ui_reset_colours), GetString(Resource.String.sk_ui_reset_colours_desc), 1,
+                main: false, opens: false, Resource.Drawable.baseline_delete_24, IconRole.Delete, true, ConfirmResetColours);
+        }
+
+        private void ConfirmResetColours()
+        {
+            var builder = new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this);
+            builder.SetTitle(Resource.String.sk_ui_reset_colours);
+            builder.SetMessage(Resource.String.sk_ui_reset_colours_confirm);
+            builder.SetPositiveButton(Resource.String.sk_ui_reset_colours, (EventHandler<DialogClickEventArgs>)((s, e) =>
+            {
+                ThemeConfig.ClearAllColors(this);
+                AfterColorChange();
+            }));
+            builder.SetNegativeButton(Android.Resource.String.Cancel, (EventHandler<DialogClickEventArgs>)((s, e) => { }));
+            Kp2aTheme.ShowThemed(builder, destructive: true);
         }
 
         private void AddSlot(ThemeSlot slot, int level)
@@ -195,113 +433,119 @@ namespace keepass2android
                 AddFontRows(info.Key, level + (info.HasColor ? 1 : 0), Resource.String.theme_font_family);
         }
 
-        /// <summary>
-        /// A top-level heading in the kxkb house style: a full-width hairline spacer marking the border
-        /// with the previous group, then the bold accent title carrying a word-width underline.
-        /// </summary>
-        private void AddSection(int titleRes)
-        {
-            var v = LayoutInflater.Inflate(Resource.Layout.item_theme_section, _container, false);
-            var title = v.FindViewById<TextView>(Resource.Id.section_title);
-            var separator = v.FindViewById<View>(Resource.Id.section_separator);
-            var underline = v.FindViewById<View>(Resource.Id.section_divider);
-            title.Text = GetString(titleRes);
-            Color accent = Kp2aTheme.AccentOr(this, new Color(title.CurrentTextColor));
-            title.SetTextColor(accent);
-            ApplyPageFont(title);
-            separator.SetBackgroundColor(accent);
-            underline.SetBackgroundColor(accent);
-            _container.AddView(v);
-        }
-
-        /// <summary>A sub-heading: indented, word-width underline, and no full-width spacer.</summary>
+        /// <summary>A sub-heading: indented, underlined as wide as its words.</summary>
         private void AddSubgroup(int titleRes, int level)
         {
-            var v = LayoutInflater.Inflate(Resource.Layout.item_theme_subgroup, _container, false);
+            var v = LayoutInflater.Inflate(Resource.Layout.item_theme_subgroup, _target, false);
             var title = v.FindViewById<TextView>(Resource.Id.subgroup_title);
             var underline = v.FindViewById<View>(Resource.Id.subgroup_divider);
             title.Text = GetString(titleRes);
-            Color accent = Kp2aTheme.AccentOr(this, new Color(title.CurrentTextColor));
-            title.SetTextColor(accent);
+            Color heading = Kp2aTheme.C(this, ThemeSlot.PageHeading);
+            title.SetTextColor(heading);
             ApplyPageFont(title);
-            underline.SetBackgroundColor(accent);
+            underline.SetBackgroundColor(heading);
             Indent(v, level);
-            _container.AddView(v);
+            _target.AddView(v);
+        }
+
+        /// <summary>The icon of a colour row, told from what the role paints.</summary>
+        private static int RoleIcon(string key)
+        {
+            if (key.Contains("icon"))
+                return Resource.Drawable.baseline_favorite_24;
+            if (key.Contains("frame") || key.Contains("border") || key.Contains("outline") || key.Contains("divider"))
+                return Resource.Drawable.baseline_label_24;
+            if (key.Contains("text") || key.Contains("title") || key.Contains("label") || key.Contains("hint") ||
+                key.Contains("username") || key.Contains("path") || key.Contains("value") || key.Contains("filename"))
+                return Resource.Drawable.baseline_edit_24;
+            if (key.Contains("delete"))
+                return Resource.Drawable.baseline_delete_24;
+            return Resource.Drawable.baseline_image_24;
         }
 
         private void AddColorRow(ThemeSlot slot, int level)
         {
-            var v = LayoutInflater.Inflate(Resource.Layout.item_theme_color, _container, false);
+            var v = LayoutInflater.Inflate(Resource.Layout.item_theme_color, _target, false);
             var label = v.FindViewById<TextView>(Resource.Id.row_label);
             var swatch = v.FindViewById<View>(Resource.Id.color_swatch);
-            label.Text = GetString(ThemeColors.Get(slot).LabelResId);
+            ColorSlotInfo info = ThemeColors.Get(slot);
+            label.Text = GetString(info.LabelResId);
             ApplyPageLabel(label);
+            SetLabelIcon(label, RoleIcon(info.Key), SkIconRoles.Color(this, IconRole.View), floor: true);
             _swatches[slot] = swatch;
             RefreshSwatch(slot);
             v.Click += (s, e) => OpenColorPicker(slot);
             Indent(v, level);
-            _container.AddView(v);
+            _target.AddView(v);
         }
 
-        private LinearLayout AddValueRow(int labelRes, int level, Action onClick, out TextView valueView)
+        private LinearLayout AddValueRow(int labelRes, int level, Action onClick, out TextView valueView, int iconRes)
         {
-            var v = (LinearLayout)LayoutInflater.Inflate(Resource.Layout.item_theme_value, _container, false);
+            var v = (LinearLayout)LayoutInflater.Inflate(Resource.Layout.item_theme_value, _target, false);
             var label = v.FindViewById<TextView>(Resource.Id.row_label);
             label.Text = GetString(labelRes);
             valueView = v.FindViewById<TextView>(Resource.Id.row_value);
             ApplyPageLabel(label);
             ApplyPageLabel(valueView);
+            SetLabelIcon(label, iconRes, SkIconRoles.Color(this, IconRole.View), floor: true);
             if (onClick != null)
                 v.Click += (s, e) => onClick();
             Indent(v, level);
-            _container.AddView(v);
+            _target.AddView(v);
             return v;
         }
 
         /// <summary>
-        /// Something to press (black-yellow-theme skill, "every pressable row is a pill"): a full-width
-        /// outlined pill — never filled — holding the label, 3 dp frame and bold for the main action of its
-        /// section, 1.25 dp otherwise; › inside it when it opens something; the explanation beneath it,
-        /// aligned with the label. The whole pill is the touch target, the explanation is not.
+        /// Something to press (black-yellow-theme skill, "every pressable row is a pill"): an outlined
+        /// pill — never filled — that hugs its label, with the row's icon inside it at the left, 3 dp
+        /// and bold for the main action of its section, 1.25 dp otherwise; › inside it when it opens
+        /// something; red when it deletes; the explanation beneath it, aligned with the label. The
+        /// whole pill is the touch target, the explanation is not.
         /// </summary>
-        private void AddPillRow(int labelRes, int summaryRes, int level, bool main, bool opens, Action onClick)
+        private void AddPillRow(string labelText, string summaryText, int level, bool main, bool opens,
+            int iconRes, IconRole role, bool destructive, Action onClick)
         {
             var row = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Horizontal };
             row.SetPadding(0, Dp(3), Dp(16), Dp(3));
             var column = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
 
-            var label = new TextView(this) { Text = GetString(labelRes) };
+            Color frame = Kp2aTheme.C(this, destructive ? ThemeSlot.ButtonDelete : ThemeSlot.PagePillFrame);
+            var label = new TextView(this) { Text = labelText };
             label.SetTextSize(Android.Util.ComplexUnitType.Sp, 16);
             ApplyPageLabel(label);
-            Color ink = new Color(label.CurrentTextColor);
+            if (destructive)
+                label.SetTextColor(frame);
             if (main)
                 label.SetTypeface(label.Typeface, TypefaceStyle.Bold);
+            int icon = SetLabelIcon(label, iconRes, SkIconRoles.Color(this, role), floor: true);
 
             var pill = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Horizontal };
             pill.SetGravity(GravityFlags.CenterVertical);
-            pill.SetPadding(Dp(18), Dp(9), Dp(16), Dp(9));
-            pill.Background = PillBackground(ink, main);
+            pill.SetPadding(Dp(14), Dp(9), Dp(16), Dp(9));
+            pill.Background = SkPills.Pill(this, frame, Color.Transparent, main);
             pill.Clickable = true;
             pill.Focusable = true;
             pill.Click += (s, e) => onClick();
-            pill.AddView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            pill.AddView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
             if (opens)
             {
-                var chevron = new TextView(this) { Text = "\u203A" };
+                var chevron = new TextView(this) { Text = "›" };
                 chevron.SetTextSize(Android.Util.ComplexUnitType.Sp, 22);
                 chevron.SetIncludeFontPadding(false);
-                ApplyPageLabel(chevron);
+                chevron.SetTextColor(frame);
                 if (main)
                     chevron.SetTypeface(chevron.Typeface, TypefaceStyle.Bold);
                 var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
                 lp.LeftMargin = Dp(10);
                 pill.AddView(chevron, lp);
             }
-            column.AddView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+            // the pill hugs its label: a short action is a small pill, never a banner across the line
+            column.AddView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
 
-            var summary = new TextView(this) { Text = GetString(summaryRes) };
+            var summary = new TextView(this) { Text = summaryText };
             summary.SetTextSize(Android.Util.ComplexUnitType.Sp, 13);
-            summary.SetPadding(Dp(18), Dp(3), 0, 0);
+            // aligned with the label's words, past the pill's padding and the icon
+            summary.SetPadding(Dp(14) + icon + icon / 2, Dp(3), 0, 0);
             ApplyPageNote(summary);
             column.AddView(summary);
 
@@ -310,21 +554,21 @@ namespace keepass2android
             row.AddView(column, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
             Indent(row, level);
-            _container.AddView(row);
+            _target.AddView(row);
         }
 
         private void AddFontRows(string key, int level, int familyLabelRes)
         {
-            AddValueRow(familyLabelRes, level, () => OpenFontPicker(key), out var family);
-            AddValueRow(Resource.String.theme_font_weight, level, () => OpenWeightPicker(key), out var weight);
-            AddValueRow(Resource.String.theme_font_size, level, () => OpenSizePicker(key), out var size);
+            AddValueRow(familyLabelRes, level, () => OpenFontPicker(key), out var family, Resource.Drawable.baseline_edit_24);
+            AddValueRow(Resource.String.theme_font_weight, level, () => OpenWeightPicker(key), out var weight, Resource.Drawable.baseline_sort_24);
+            AddValueRow(Resource.String.theme_font_size, level, () => OpenSizePicker(key), out var size, Resource.Drawable.baseline_sort_24);
 
-            var sampleRow = (LinearLayout)LayoutInflater.Inflate(Resource.Layout.item_theme_value, _container, false);
+            var sampleRow = (LinearLayout)LayoutInflater.Inflate(Resource.Layout.item_theme_value, _target, false);
             var sample = sampleRow.FindViewById<TextView>(Resource.Id.row_label);
             sample.Text = GetString(Resource.String.theme_font_sample);
             sampleRow.FindViewById<TextView>(Resource.Id.row_value).Visibility = ViewStates.Gone;
             Indent(sampleRow, level);
-            _container.AddView(sampleRow);
+            _target.AddView(sampleRow);
 
             ApplyPageTextColor(sample);
             _fontRows[key] = new FontRowRefs { Family = family, Weight = weight, Size = size, Sample = sample };
@@ -341,12 +585,11 @@ namespace keepass2android
         /// </summary>
         private void AddBackupSection()
         {
-            AddSection(Resource.String.theme_section_backup);
+            AddPillRow(GetString(Resource.String.backup_open_row), GetString(Resource.String.backup_open_desc), 1,
+                main: true, opens: true, Resource.Drawable.baseline_share_24, IconRole.Share, false, OpenExportImport);
 
-            AddPillRow(Resource.String.backup_open_row, Resource.String.backup_open_desc, 1,
-                main: true, opens: true, OpenExportImport);
-
-            AddDetailRow(Resource.String.backup_dir_row, "", 1, EditBackupDir, out _backupDirSummary, out _);
+            AddDetailRow(Resource.String.backup_dir_row, "", 1, EditBackupDir, out _backupDirSummary, out _,
+                Resource.Drawable.baseline_folder_open_24, IconRole.Contact);
             RefreshBackupDir();
 
             AddSwitchRow(Resource.String.automation_title, Resource.String.automation_summary, 1,
@@ -375,7 +618,7 @@ namespace keepass2android
             _backupDirSummary.Visibility = ViewStates.Visible;
             _backupDirSummary.Text = dir ?? GetString(Resource.String.backup_dir_unset);
             if (dir == null)
-                _backupDirSummary.SetTextColor(BackupWarn);
+                _backupDirSummary.SetTextColor(Kp2aTheme.C(this, ThemeSlot.Delete));
             else
                 ApplyPageNote(_backupDirSummary);
         }
@@ -391,25 +634,26 @@ namespace keepass2android
         {
             _automationTokenRow = AddDetailRow(Resource.String.automation_token_title,
                 AutomationAuth.Abbreviate(AutomationAuth.Token(this)), level,
-                CopyAutomationToken, out _automationTokenSummary, out var action);
+                CopyAutomationToken, out _automationTokenSummary, out var action,
+                Resource.Drawable.baseline_vpn_key_24, IconRole.Block);
             // Shown only when the row above asks for a token (contract v2 §2).
             _automationTokenRow.Visibility =
                 AutomationAuth.RequiresToken(this) ? ViewStates.Visible : ViewStates.Gone;
 
             action.Visibility = ViewStates.Visible;
             action.Text = GetString(Resource.String.automation_token_regenerate);
-            Color accent = Kp2aTheme.AccentOr(this, new Color(action.CurrentTextColor));
-            action.SetTextColor(accent);
+            Color accent = Kp2aTheme.C(this, ThemeSlot.PagePillFrame);
+            ApplyPageTextColor(action);
             ApplyPageFont(action);
             // every tappable action is a pill — a regular one: thin frame, normal weight, never filled
             action.SetTypeface(action.Typeface, TypefaceStyle.Normal);
-            action.Background = PillBackground(accent, main: false);
+            action.Background = SkPills.Pill(this, accent, Color.Transparent, false);
             action.SetPadding(Dp(14), Dp(5), Dp(14), Dp(5));
             action.Click += (s, e) =>
             {
                 string fresh = AutomationAuth.RegenerateToken(this);
                 _automationTokenSummary.Text = AutomationAuth.Abbreviate(fresh);
-                Toast.MakeText(this, Resource.String.automation_token_regenerated, ToastLength.Long).Show();
+                SkToast.MakeText(this, Resource.String.automation_token_regenerated, ToastLength.Long).Show();
             };
         }
 
@@ -419,14 +663,14 @@ namespace keepass2android
             if (clipboard != null)
                 clipboard.PrimaryClip = ClipData.NewPlainText(
                     GetString(Resource.String.automation_token_title), AutomationAuth.Token(this));
-            Toast.MakeText(this, Resource.String.automation_token_copied, ToastLength.Short).Show();
+            SkToast.MakeText(this, Resource.String.automation_token_copied, ToastLength.Short).Show();
         }
 
         /// <summary>A row with a second line, an optional right-hand action and an optional widget slot.</summary>
         private View AddDetailRow(int labelRes, string summary, int level, Action onClick,
-            out TextView summaryView, out TextView actionView)
+            out TextView summaryView, out TextView actionView, int iconRes, IconRole role)
         {
-            var v = LayoutInflater.Inflate(Resource.Layout.item_theme_detail, _container, false);
+            var v = LayoutInflater.Inflate(Resource.Layout.item_theme_detail, _target, false);
             var label = v.FindViewById<TextView>(Resource.Id.row_label);
             summaryView = v.FindViewById<TextView>(Resource.Id.row_summary);
             actionView = v.FindViewById<TextView>(Resource.Id.row_action);
@@ -440,6 +684,7 @@ namespace keepass2android
             // black-yellow-theme skill, settings rows with explanations: bold label, dim-gold description,
             // a thin dim-gold rule down the item's left edge, tight padding.
             label.SetTypeface(label.Typeface, TypefaceStyle.Bold);
+            SetLabelIcon(label, iconRes, SkIconRoles.Color(this, role), floor: true);
             ((LinearLayout)v).AddView(NoteRule(), 0, RuleParams());
             v.SetMinimumHeight(0);
             v.SetPadding(v.PaddingLeft, Dp(2), v.PaddingRight, Dp(2));
@@ -447,13 +692,14 @@ namespace keepass2android
             if (onClick != null)
                 v.Click += (s, e) => onClick();
             Indent(v, level);
-            _container.AddView(v);
+            _target.AddView(v);
             return v;
         }
 
         private void AddSwitchRow(int labelRes, int summaryRes, int level, bool initial, Action<bool> onChanged)
         {
-            var v = AddDetailRow(labelRes, GetString(summaryRes), level, null, out _, out _);
+            var v = AddDetailRow(labelRes, GetString(summaryRes), level, null, out _, out _,
+                Resource.Drawable.baseline_sync_24, IconRole.Connect);
             AttachSwitch(v, initial, onChanged);
         }
 
@@ -464,10 +710,8 @@ namespace keepass2android
             var toggle = new AndroidX.AppCompat.Widget.SwitchCompat(this) { Checked = initial };
             toggle.SetMinimumHeight(0);
             toggle.SetMinHeight(0);
-            Color accent = Kp2aTheme.AccentOr(this, new Color(toggle.CurrentTextColor));
-            toggle.ThumbTintList = ColorStateList.ValueOf(accent);
-            toggle.TrackTintList = ColorStateList.ValueOf(
-                new Color(Color.Argb(0x80, accent.R, accent.G, accent.B)));
+            // the outlined switch of the theme: never filled, a solid dot right when on, left when off
+            SkSwitches.OnSwitch(toggle);
             widget.AddView(toggle);
 
             toggle.CheckedChange += (s, e) => onChanged(e.IsChecked);
@@ -476,25 +720,26 @@ namespace keepass2android
 
         // ---- refresh ------------------------------------------------------------------------------
 
-        /// <summary>Page colours repaint the whole page (descriptions, rules, pills); others just their swatch.</summary>
-        private void AfterColorChange(ThemeSlot slot)
+        /// <summary>
+        /// A colour was set or reset: the role resources get their new values, the window and the
+        /// title row are repainted, and the page is drawn again from the roles (a default that names
+        /// another role follows it, so more than one swatch may have changed).
+        /// </summary>
+        private void AfterColorChange()
         {
-            if (slot == ThemeSlot.PageText || slot == ThemeSlot.PageNote || slot == ThemeSlot.PageBackground ||
-                slot == ThemeSlot.Accent)
-                BuildPage();
-            else
-                RefreshSwatch(slot);
+            SkPalette.Prepare(this);
+            BuildPage();
+            Window?.DecorView?.Post(() => Kp2aTheme.ApplyToolbarChrome(this, null));
         }
 
         private void RefreshSwatch(ThemeSlot slot)
         {
             if (!_swatches.TryGetValue(slot, out var swatch)) return;
-            int v = ThemeConfig.GetColor(this, ThemeColors.KeyOf(slot));
             var d = new GradientDrawable();
             d.SetShape(ShapeType.Rectangle);
             d.SetCornerRadius(Dp(4));
-            d.SetStroke(Dp(1), new Color(unchecked((int)0x80888888)));
-            d.SetColor(v == ThemeColors.ThemeUnset ? Color.Transparent : new Color(v));
+            d.SetStroke(Dp(1), Kp2aTheme.C(this, ThemeSlot.PageNote));
+            d.SetColor(Kp2aTheme.C(this, slot));
             swatch.Background = d;
         }
 
@@ -515,12 +760,12 @@ namespace keepass2android
 
         // ---- pickers ------------------------------------------------------------------------------
 
+        /// <summary>The picker opens on the colour the role shows now; "Default" takes the stored colour away.</summary>
         private void OpenColorPicker(ThemeSlot slot)
         {
-            int current = ThemeConfig.GetColor(this, ThemeColors.KeyOf(slot));
-            ColorPickerDialog.Show(this, current,
-                onPicked: argb => { ThemeConfig.SetColor(this, ThemeColors.KeyOf(slot), argb); AfterColorChange(slot); },
-                onCleared: () => { ThemeConfig.ClearColor(this, ThemeColors.KeyOf(slot)); AfterColorChange(slot); });
+            ColorPickerDialog.Show(this, ThemeConfig.Resolve(this, slot),
+                onPicked: argb => { ThemeConfig.SetColor(this, ThemeColors.KeyOf(slot), argb); AfterColorChange(); },
+                onCleared: () => { ThemeConfig.ClearColor(this, ThemeColors.KeyOf(slot)); AfterColorChange(); });
         }
 
         private void OpenFontPicker(string key)
@@ -531,16 +776,25 @@ namespace keepass2android
                 onAddFont: () => { _pendingFontKey = key; LaunchFontImport(); });
         }
 
+        private string[] WeightLabels() => new[]
+        {
+            GetString(Resource.String.theme_default), GetString(Resource.String.sk_weight_100),
+            GetString(Resource.String.sk_weight_300), GetString(Resource.String.sk_weight_400),
+            GetString(Resource.String.sk_weight_500), GetString(Resource.String.sk_weight_600),
+            GetString(Resource.String.sk_weight_700), GetString(Resource.String.sk_weight_900)
+        };
+
+        // weights and sizes are pure choice lists: plain rows, no icons
         private void OpenWeightPicker(string key)
         {
-            new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this)
-                .SetTitle(Resource.String.theme_font_weight)
-                .SetItems(WeightLabels, (s, e) =>
-                {
-                    ThemeConfig.SetFontWeight(this, key, WeightValues[e.Which]);
-                    RefreshFontRows(key);
-                })
-                .Show();
+            var builder = new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this);
+            builder.SetTitle(Resource.String.theme_font_weight);
+            builder.SetItems(WeightLabels(), (s, e) =>
+            {
+                ThemeConfig.SetFontWeight(this, key, WeightValues[e.Which]);
+                RefreshFontRows(key);
+            });
+            Kp2aTheme.ApplyAlertDialog(builder.Show());
         }
 
         private void OpenSizePicker(string key)
@@ -548,20 +802,14 @@ namespace keepass2android
             var labels = new string[SizeValues.Length];
             for (int i = 0; i < SizeValues.Length; i++)
                 labels[i] = SizeValues[i] == 0 ? GetString(Resource.String.theme_default) : SizeValues[i] + " sp";
-            new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this)
-                .SetTitle(Resource.String.theme_font_size)
-                .SetItems(labels, (s, e) =>
-                {
-                    ThemeConfig.SetFontSizeSp(this, key, SizeValues[e.Which]);
-                    RefreshFontRows(key);
-                })
-                .Show();
-        }
-
-        private void ResetPalette()
-        {
-            ThemeSeeder.ApplySignaturePalette(this);
-            BuildPage();
+            var builder = new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this);
+            builder.SetTitle(Resource.String.theme_font_size);
+            builder.SetItems(labels, (s, e) =>
+            {
+                ThemeConfig.SetFontSizeSp(this, key, SizeValues[e.Which]);
+                RefreshFontRows(key);
+            });
+            Kp2aTheme.ApplyAlertDialog(builder.Show());
         }
 
         // ---- font import --------------------------------------------------------------------------
@@ -581,7 +829,7 @@ namespace keepass2android
             catch (Exception e)
             {
                 Kp2aLog.Log("Theme: font import launch failed: " + e);
-                Toast.MakeText(this, Resource.String.theme_font_import_failed, ToastLength.Long).Show();
+                SkToast.MakeText(this, Resource.String.theme_font_import_failed, ToastLength.Long).Show();
             }
         }
 
@@ -598,7 +846,7 @@ namespace keepass2android
             string name = FontManager.ImportFont(this, data.Data);
             if (name == null)
             {
-                Toast.MakeText(this, Resource.String.theme_font_import_failed, ToastLength.Long).Show();
+                SkToast.MakeText(this, Resource.String.theme_font_import_failed, ToastLength.Long).Show();
                 return;
             }
             // The font is now available in the picker; if we know the slot, select it too.
@@ -607,7 +855,7 @@ namespace keepass2android
                 ThemeConfig.SetFontFamily(this, key, name);
                 RefreshFontRows(key);
             }
-            Toast.MakeText(this, FontDisplayName(name), ToastLength.Short).Show();
+            SkToast.MakeText(this, FontDisplayName(name), ToastLength.Short).Show();
         }
 
         protected override void OnSaveInstanceState(Bundle outState)
@@ -621,21 +869,15 @@ namespace keepass2android
 
         private void ApplyPageBackground()
         {
-            if (Kp2aTheme.TryColor(this, ThemeSlot.PageBackground, out var c))
-            {
-                FindViewById(Android.Resource.Id.Content)?.SetBackgroundColor(c);
-                _container?.SetBackgroundColor(c);
-            }
+            Color c = Kp2aTheme.C(this, ThemeSlot.PageBackground);
+            FindViewById(Android.Resource.Id.Content)?.SetBackgroundColor(c);
+            _container?.SetBackgroundColor(c);
         }
 
         private void ApplyPageFont(TextView tv) =>
             Kp2aTheme.ApplyFont(tv, ThemeColors.KeyOf(ThemeSlot.PageText), this);
 
-        private void ApplyPageTextColor(TextView tv)
-        {
-            if (Kp2aTheme.TryColor(this, ThemeSlot.PageText, out var c))
-                tv.SetTextColor(c);
-        }
+        private void ApplyPageTextColor(TextView tv) => tv.SetTextColor(Kp2aTheme.C(this, ThemeSlot.PageText));
 
         private void ApplyPageLabel(TextView tv)
         {
@@ -643,14 +885,8 @@ namespace keepass2android
             ApplyPageFont(tv);
         }
 
-        /// <summary>The dim-gold "Descriptions" colour; derived from the page text if it was cleared.</summary>
-        private Color NoteColor()
-        {
-            if (Kp2aTheme.TryColor(this, ThemeSlot.PageNote, out var c))
-                return c;
-            Color t = Kp2aTheme.TryColor(this, ThemeSlot.PageText, out var text) ? text : new Color(unchecked((int)0xFFFFFF00));
-            return new Color(Color.Argb(t.A, t.R * 200 / 255, t.G * 200 / 255, t.B * 200 / 255));
-        }
+        /// <summary>The dim-gold "Descriptions" role: explanations and their left rule share it.</summary>
+        private Color NoteColor() => Kp2aTheme.C(this, ThemeSlot.PageNote);
 
         private void ApplyPageNote(TextView tv)
         {
@@ -672,15 +908,23 @@ namespace keepass2android
             return lp;
         }
 
-        /// <summary>An outlined pill (never filled): 3 dp for the main action, 1.25 dp otherwise.</summary>
-        private Drawable PillBackground(Color ink, bool main)
+        /// <summary>
+        /// Puts an icon at the start of a label, sized by the label: 1.25 × its text size, and for a
+        /// row never under 18 dp (black-yellow-theme skill, "Row icons"). Returns the icon's size.
+        /// </summary>
+        private int SetLabelIcon(TextView label, int iconRes, Color color, bool floor)
         {
-            var frame = new GradientDrawable();
-            frame.SetColor(Color.Transparent);
-            frame.SetStroke(Math.Max(1, (int)Math.Round((main ? 3f : 1.25f) * Resources.DisplayMetrics.Density)), ink);
-            frame.SetCornerRadius(Dp(50));
-            return new RippleDrawable(
-                ColorStateList.ValueOf(new Color(Color.Argb(0x4D, ink.R, ink.G, ink.B))), frame, null);
+            int size = (int)(label.TextSize * 1.25f);
+            if (floor)
+                size = Math.Max(Dp(18), size);
+            Drawable icon = AndroidX.Core.Content.ContextCompat.GetDrawable(this, iconRes)?.Mutate();
+            if (icon == null)
+                return 0;
+            icon.SetTint(color.ToArgb());
+            icon.SetBounds(0, 0, size, size);
+            label.SetCompoundDrawablesRelative(icon, null, null, null);
+            label.CompoundDrawablePadding = size / 2;
+            return size;
         }
 
         /// <summary>
@@ -695,7 +939,7 @@ namespace keepass2android
             var sb = new Android.Text.SpannableStringBuilder();
             sb.Append(tag);
             int tagEnd = sb.Length();
-            Color accent = Kp2aTheme.AccentOr(this, new Color(label.CurrentTextColor));
+            Color accent = Kp2aTheme.C(this, ThemeSlot.PageText);
             sb.SetSpan(new Android.Text.Style.ForegroundColorSpan(accent), 0, tagEnd, Android.Text.SpanTypes.ExclusiveExclusive);
             sb.SetSpan(new Android.Text.Style.StyleSpan(TypefaceStyle.Bold), 0, tagEnd, Android.Text.SpanTypes.ExclusiveExclusive);
             sb.SetSpan(new Android.Text.Style.TypefaceSpan("monospace"), 0, tagEnd, Android.Text.SpanTypes.ExclusiveExclusive);
@@ -705,91 +949,6 @@ namespace keepass2android
             line.SetTextSize(Android.Util.ComplexUnitType.Sp, 13);
             texts.AddView(line, texts.IndexOfChild(label) + 1);
         }
-
-        // ---- app language -------------------------------------------------------------------------
-
-        private void AddLanguageRow()
-        {
-            AddValueRow(Resource.String.theme_app_language, 0, OpenLanguagePicker, out var value);
-            value.Text = CurrentLanguageName();
-        }
-
-        private string LanguagePref() =>
-            AndroidX.Preference.PreferenceManager.GetDefaultSharedPreferences(this)
-                .GetString(GetString(Resource.String.app_language_pref_key), null);
-
-        private string CurrentLanguageName()
-        {
-            string lang = LanguageEntry.PrefCodeToLanguage(LanguagePref());
-            if (string.IsNullOrEmpty(lang))
-                return GetString(Resource.String.SystemLanguage);
-            var loc = new Java.Util.Locale(lang);
-            return Capitalize(loc.GetDisplayLanguage(loc));
-        }
-
-        private void OpenLanguagePicker()
-        {
-            var items = BuildLanguageItems();
-            var names = items.Select(i => i.name).ToArray();
-            string currentLang = LanguageEntry.PrefCodeToLanguage(LanguagePref());
-            int checkedIndex = 0;
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (LanguageEntry.PrefCodeToLanguage(items[i].code) == currentLang)
-                {
-                    checkedIndex = i;
-                    break;
-                }
-            }
-
-            AndroidX.AppCompat.App.AlertDialog dlg = null;
-            dlg = new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this)
-                .SetTitle(Resource.String.theme_app_language)
-                .SetSingleChoiceItems(names, checkedIndex, (s, e) =>
-                {
-                    string code = items[e.Which].code;
-                    dlg?.Dismiss();
-                    PickLanguage(code);
-                })
-                .SetNegativeButton(Android.Resource.String.Cancel, (EventHandler<Android.Content.DialogClickEventArgs>)((s, e) => { }))
-                .Create();
-            dlg.Show();
-        }
-
-        private void PickLanguage(string prefCode)
-        {
-            AndroidX.Preference.PreferenceManager.GetDefaultSharedPreferences(this)
-                .Edit().PutString(GetString(Resource.String.app_language_pref_key), prefCode).Apply();
-            LocaleManager.Language = LanguageEntry.PrefCodeToLanguage(prefCode);
-            Recreate();
-        }
-
-        private List<(string code, string name)> BuildLanguageItems()
-        {
-            var supported = new HashSet<string>
-            {
-                "en","af","ar","az","be","bg","ca","cs","da","de","el","es","eu","fa","fi","fr","gl","he",
-                "hr","hu","id","in","it","iw","ja","ko","ml","nb","nl","nn","no","pl","pt","ro","ru","si",
-                "sk","sl","sr","sv","tr","uk","vi","zh"
-            };
-            var byCode = new Dictionary<string, string>();
-            foreach (var loc in Java.Util.Locale.GetAvailableLocales())
-            {
-                if (!supported.Contains(loc.Language) || byCode.ContainsKey(loc.Language))
-                    continue;
-                string native = loc.GetDisplayLanguage(loc);
-                byCode[loc.Language] = string.IsNullOrEmpty(native) ? loc.Language : Capitalize(native);
-            }
-            var list = byCode
-                .Select(kv => (code: kv.Key, name: kv.Value))
-                .OrderBy(t => t.name, System.StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
-            list.Insert(0, (LanguageEntry.SystemDefault("").Code, GetString(Resource.String.SystemLanguage)));
-            return list;
-        }
-
-        private static string Capitalize(string s) =>
-            string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0]) + s.Substring(1);
 
         // ---- helpers ------------------------------------------------------------------------------
 
@@ -807,7 +966,7 @@ namespace keepass2android
         {
             for (int i = 0; i < WeightValues.Length; i++)
                 if (WeightValues[i] == weight)
-                    return WeightLabels[i];
+                    return WeightLabels()[i];
             return weight.ToString();
         }
 

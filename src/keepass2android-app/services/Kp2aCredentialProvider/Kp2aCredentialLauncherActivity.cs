@@ -147,7 +147,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
 
           // A dialog or user verification prompt was shown. Don't try to restore it, just let the user try again.
           Kp2aLog.Log($"Kp2aCredentialLauncherActivity: recreated during request type {requestType}, cancelling");
-          Toast.MakeText(this, Resource.String.passkey_request_interrupted, ToastLength.Long)?.Show();
+          keepass2android.Theming.SkToast.MakeText(this, Resource.String.passkey_request_interrupted, ToastLength.Long)?.Show();
           CancelRequestAndFinish(requestType);
           return;
         }
@@ -290,7 +290,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
         else
         {
           //nothing found in open databases
-          Toast.MakeText(this, Resource.String.credential_provider_entry_not_found, ToastLength.Long)?.Show();
+          keepass2android.Theming.SkToast.MakeText(this, Resource.String.credential_provider_entry_not_found, ToastLength.Long)?.Show();
           SetUpNoCredentialResponseForGetAndFinish();
         }
       }
@@ -352,7 +352,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
           {
             Kp2aLog.Log($"Kp2aCredentialLauncherActivity: Error creating passkey response: {ex.Message}");
             // The entry has already been saved at this point, so tell the user it won't work.
-            Toast.MakeText(this, Resource.String.passkey_create_failed, ToastLength.Long)?.Show();
+            keepass2android.Theming.SkToast.MakeText(this, Resource.String.passkey_create_failed, ToastLength.Long)?.Show();
             PendingIntentHandler.SetCreateCredentialException(
               result,
               new CreateCredentialUnknownException(PasskeyCreationFailedMessage)
@@ -401,7 +401,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
       if (entry == null || entry.GetSearchingEnabled())
         return;
       Kp2aLog.Log("Kp2aCredentialLauncherActivity: passkey saved in a group with searching disabled");
-      Toast.MakeText(this, GetString(Resource.String.passkey_group_not_searchable,
+      keepass2android.Theming.SkToast.MakeText(this, GetString(Resource.String.passkey_group_not_searchable,
         entry.ParentGroup?.Name ?? "", GetString(AppNames.AppNameResource)), ToastLength.Long)?.Show();
     }
 
@@ -857,7 +857,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
           break;
         case AppLinkResult.NotLinked:
           var message = GetString(Resource.String.passkey_app_not_linked, appLabel, relyingPartyId);
-          Toast.MakeText(this, message, ToastLength.Long)?.Show();
+          keepass2android.Theming.SkToast.MakeText(this, message, ToastLength.Long)?.Show();
           rejectRequest(message);
           break;
         default:
@@ -998,7 +998,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
           Kp2aLog.Log("Kp2aCredentialLauncherActivity: refusing passkey creation: a passkey in excludeCredentials is " +
                       $"already stored for '{_passkeyCreationOptions.RelyingPartyEntity.Id}'");
           // Many websites only show a generic error for InvalidStateError, so tell the user why.
-          Toast.MakeText(this, GetString(Resource.String.passkey_already_registered, GetString(AppNames.AppNameResource)),
+          keepass2android.Theming.SkToast.MakeText(this, GetString(Resource.String.passkey_already_registered, GetString(AppNames.AppNameResource)),
             ToastLength.Long)?.Show();
           SetUpFailureResponseForCreateAndFinish(new AndroidX.Credentials.Exceptions.PublicKeyCredential.CreatePublicKeyCredentialDomException(
             new AndroidX.Credentials.Exceptions.DomErrors.InvalidStateError(), "A passkey for this account already exists."));
@@ -1016,7 +1016,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
 
         if (uvDecision == UserVerificationDecision.Unavailable)
         {
-          Toast.MakeText(this, Resource.String.passkey_user_verification_unavailable, ToastLength.Long)?.Show();
+          keepass2android.Theming.SkToast.MakeText(this, Resource.String.passkey_user_verification_unavailable, ToastLength.Long)?.Show();
           SetUpFailureResponseForCreateAndFinish("User verification required but not available on this device.");
           return;
         }
@@ -1241,7 +1241,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
 
       if (uvDecision == UserVerificationDecision.Unavailable)
       {
-        Toast.MakeText(this, Resource.String.passkey_user_verification_unavailable, ToastLength.Long)?.Show();
+        keepass2android.Theming.SkToast.MakeText(this, Resource.String.passkey_user_verification_unavailable, ToastLength.Long)?.Show();
         SetUpFailureResponseForGetAndFinish("User verification required but not available on this device.");
         return;
       }
@@ -1312,7 +1312,7 @@ namespace keepass2android.services.Kp2aCredentialProvider
         var entry = FindEntry(requestIntent.GetStringExtra(Strings.ExtraEntryId));
         if (entry == null)
         {
-          Toast.MakeText(this, Resource.String.credential_provider_entry_not_found, ToastLength.Long)?.Show();
+          keepass2android.Theming.SkToast.MakeText(this, Resource.String.credential_provider_entry_not_found, ToastLength.Long)?.Show();
           SetUpNoCredentialResponseForGetAndFinish();
           return null;
         }

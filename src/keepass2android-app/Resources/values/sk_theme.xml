@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 白い熊 鍵暗号 fork: the role overlay (black-yellow-theme skill, the "mixed way").
+     It holds no colour value: every colour attribute upstream's themes and Material's widgets
+     read is pointed at a role colour resource (values/sk_roles.xml), whose value comes from the
+     role table at run time (Theming/SkPalette.cs). Laid over each activity's theme by
+     SkPalette.Prepare, so upstream's themes.xml stays as upstream wrote it. -->
+<resources>
+  <style name="ThemeOverlay.Sk" parent="">
+    <item name="viewInflaterClass">shiroikuma.kagiango.theming.SkViewInflater</item>
+
+    <item name="colorPrimary">@color/sk_role_accent</item>
+    <item name="colorOnPrimary">@color/sk_role_on_accent</item>
+    <item name="colorPrimaryContainer">@color/sk_role_container</item>
+    <item name="colorOnPrimaryContainer">@color/sk_role_text</item>
+    <item name="colorPrimaryInverse">@color/sk_role_accent</item>
+    <item name="colorPrimaryFixed">@color/sk_role_container</item>
+    <item name="colorOnPrimaryFixed">@color/sk_role_text</item>
+    <item name="colorPrimaryFixedDim">@color/sk_role_container</item>
+    <item name="colorOnPrimaryFixedVariant">@color/sk_role_text</item>
+
+    <item name="colorSecondary">@color/sk_role_accent</item>
+    <item name="colorOnSecondary">@color/sk_role_on_accent</item>
+    <item name="colorSecondaryContainer">@color/sk_role_container</item>
+    <item name="colorOnSecondaryContainer">@color/sk_role_text</item>
+    <item name="colorSecondaryFixed">@color/sk_role_container</item>
+    <item name="colorOnSecondaryFixed">@color/sk_role_text</item>
+    <item name="colorSecondaryFixedDim">@color/sk_role_container</item>
+    <item name="colorOnSecondaryFixedVariant">@color/sk_role_text</item>
+
+    <item name="colorTertiary">@color/sk_role_accent</item>
+    <item name="colorOnTertiary">@color/sk_role_on_accent</item>
+    <item name="colorTertiaryContainer">@color/sk_role_container</item>
+    <item name="colorOnTertiaryContainer">@color/sk_role_text</item>
+    <item name="colorTertiaryFixed">@color/sk_role_container</item>
+    <item name="colorOnTertiaryFixed">@color/sk_role_text</item>
+    <item name="colorTertiaryFixedDim">@color/sk_role_container</item>
+    <item name="colorOnTertiaryFixedVariant">@color/sk_role_text</item>
+
+    <item name="colorError">@color/sk_role_delete</item>
+    <item name="colorOnError">@color/sk_role_on_accent</item>
+    <item name="colorErrorContainer">@color/sk_role_container</item>
+    <item name="colorOnErrorContainer">@color/sk_role_delete</item>
+
+    <item name="android:colorBackground">@color/sk_role_background</item>
+    <item name="colorOnBackground">@color/sk_role_text</item>
+    <item name="colorSurface">@color/sk_role_background</item>
+    <item name="colorOnSurface">@color/sk_role_text</item>
+    <item name="colorSurfaceVariant">@color/sk_role_field_ground</item>
+    <item name="colorOnSurfaceVariant">@color/sk_role_text_secondary</item>
+    <item name="colorOutline">@color/sk_role_frame</item>
+    <item name="colorOutlineVariant">@color/sk_role_divider</item>
+    <item name="colorSurfaceInverse">@color/sk_role_toast_ground</item>
+    <item name="colorOnSurfaceInverse">@color/sk_role_toast_text</item>
+    <item name="colorSurfaceDim">@color/sk_role_background</item>
+    <item name="colorSurfaceBright">@color/sk_role_background</item>
+    <item name="colorSurfaceContainerLowest">@color/sk_role_background</item>
+    <item name="colorSurfaceContainerLow">@color/sk_role_background</item>
+    <item name="colorSurfaceContainer">@color/sk_role_menu_ground</item>
+    <item name="colorSurfaceContainerHigh">@color/sk_role_dialog_ground</item>
+    <item name="colorSurfaceContainerHighest">@color/sk_role_field_ground</item>
+
+    <item name="colorAccent">@color/sk_role_accent</item>
+    <item name="colorControlNormal">@color/sk_role_icon</item>
+    <item name="colorControlActivated">@color/sk_role_control_on</item>
+    <item name="colorControlHighlight">@color/sk_role_ripple</item>
+    <item name="android:textColorLink">@color/sk_role_text_link</item>
+    <item name="android:textColorHint">@color/sk_role_text_hint</item>
+
+    <!-- Material 3 points the text colours at its own fixed colours (m3_sys_color_*), not at the
+         colour attributes above, so each is named here. A plain colour: no dimmed disabled state. -->
+    <item name="android:textColorPrimary">@color/sk_role_text</item>
+    <item name="android:textColorPrimaryDisableOnly">@color/sk_role_text</item>
+    <item name="android:textColorPrimaryNoDisable">@color/sk_role_text</item>
+    <item name="android:textColorSecondary">@color/sk_role_text_secondary</item>
+    <item name="android:textColorSecondaryNoDisable">@color/sk_role_text_secondary</item>
+    <item name="android:textColorTertiary">@color/sk_role_text_secondary</item>
+    <item name="android:textColorPrimaryInverse">@color/sk_role_toast_text</item>
+    <item name="android:textColorPrimaryInverseDisableOnly">@color/sk_role_toast_text</item>
+    <item name="android:textColorPrimaryInverseNoDisable">@color/sk_role_toast_text</item>
+    <item name="android:textColorSecondaryInverse">@color/sk_role_toast_text</item>
+    <item name="android:textColorSecondaryInverseNoDisable">@color/sk_role_toast_text</item>
+    <item name="android:textColorTertiaryInverse">@color/sk_role_toast_text</item>
+    <item name="android:textColorHintInverse">@color/sk_role_text_hint</item>
+    <item name="android:textColorLinkInverse">@color/sk_role_text_link</item>
+    <item name="android:textColorHighlight">@color/sk_role_ripple</item>
+    <item name="android:textColorHighlightInverse">@color/sk_role_ripple</item>
+    <item name="android:textColorAlertDialogListItem">@color/sk_role_text</item>
+    <item name="textColorAlertDialogListItem">@color/sk_role_text</item>
+    <item name="textColorSearchUrl">@color/sk_role_text_link</item>
+    <item name="android:colorForeground">@color/sk_role_text</item>
+    <item name="android:colorForegroundInverse">@color/sk_role_on_accent</item>
+    <item name="android:colorBackgroundCacheHint">@color/sk_role_background</item>
+
+    <!-- AppCompat's and Material's own fixed defaults (button_material_*, background_floating_*,
+         switch_thumb_*, foreground_material_*), and the two that differ between day and night -->
+    <item name="colorPrimaryDark">@color/sk_role_background</item>
+    <item name="colorPrimarySurface">@color/sk_role_background</item>
+    <item name="colorOnPrimarySurface">@color/sk_role_text</item>
+    <item name="colorButtonNormal">@color/sk_role_container</item>
+    <item name="colorSwitchThumbNormal">@color/sk_role_text_secondary</item>
+    <item name="colorBackgroundFloating">@color/sk_role_menu_ground</item>
+    <item name="android:colorBackgroundFloating">@color/sk_role_menu_ground</item>
+    <item name="tooltipForegroundColor">@color/sk_role_toast_text</item>
+    <!-- no tint of the accent over a raised surface: a ground is the colour its role says -->
+    <item name="elevationOverlayEnabled">false</item>
+    <item name="elevationOverlayColor">@color/sk_role_background</item>
+
+    <!-- the bars are the dark grounds of the roles in day mode too (upstream's "Light" design,
+         values-v35/themes.xml): their icons stay light -->
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+  </style>
+
+  <!-- tags the fork hangs on views it has styled -->
+  <item name="sk_tag_styled" type="id" />
+  <item name="sk_tag_was_filled" type="id" />
+</resources>

@@ -73,6 +73,12 @@ namespace keepass2android
     {
       this._fragment = fragment;
       this._langPref = langPref;
+      // Fork: only the languages of the 白い熊 picker (Theming/SkLanguage.Listed, the one list), plus
+      // a language chosen earlier that is no longer listed, so that it stays in force.
+      supportedLocales = new HashSet<string>(keepass2android.Theming.SkLanguage.Listed);
+      string chosenEarlier = LanguageEntry.PrefCodeToLanguage(langPref.Value);
+      if (!string.IsNullOrEmpty(chosenEarlier))
+        supportedLocales.Add(chosenEarlier);
       this._langEntriesByCodeUnique = CreateCodeToEntryMapping(fragment, supportedLocales);
 
       ConfigureLanguageList();

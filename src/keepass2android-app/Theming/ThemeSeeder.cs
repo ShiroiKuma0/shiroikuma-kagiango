@@ -19,34 +19,53 @@ using AndroidX.Preference;
 namespace keepass2android.Theming
 {
     /// <summary>
-    /// Seeds the signature 白い熊 palette: pure black (#000000) bodies/backgrounds and pure yellow
-    /// (#FFFF00) text/accents/borders/icons. The palette has a version; bumping it re-applies the
-    /// signature defaults on next launch (so changed defaults reach existing installs). Between
-    /// version bumps, newly-added slots self-heal to their default without touching user choices.
+    /// The palette used to be SEEDED: every slot got its black or yellow written into the preferences
+    /// on first run. From build 1.16-r1+001 the defaults live in the role table (ThemeColors) and
+    /// nothing is stored until 白い熊 sets a colour — so a default that names another role follows it.
+    /// What is left here is the one-time step that takes the old seeded values out again: a stored
+    /// colour that equals what the seeder wrote is removed, a colour 白い熊 chose is kept.
     /// </summary>
     public static class ThemeSeeder
     {
         private const string SeededKey = "shiroikuma_palette_seeded";
         private const string VersionKey = "shiroikuma_palette_version";
 
-        // Bump when the signature palette changes, to re-apply it to existing installs.
-        private const int PaletteVersion = 2;
+        // 3 = the seeded values have been taken out.
+        private const int PaletteVersion = 3;
 
-        private const int Black = unchecked((int)0xFF000000);   // #000000
-        private const int Yellow = unchecked((int)0xFFFFFF00);  // #FFFF00
-        private const int DimGold = unchecked((int)0xFFC8C800); // #C8C800 — descriptions and their rule
+        private static readonly ThemeSlot[] SeededBlack =
+        {
+            ThemeSlot.PageBackground, ThemeSlot.UnlockBackground, ThemeSlot.ListBackground,
+            ThemeSlot.TitlebarBackground, ThemeSlot.FabBackground, ThemeSlot.IconSecondary,
+            ThemeSlot.SettingsBackground, ThemeSlot.EntryViewBackground
+        };
+
+        private static readonly ThemeSlot[] SeededYellow =
+        {
+            ThemeSlot.PageText, ThemeSlot.Accent, ThemeSlot.ToolbarTitle, ThemeSlot.TitlebarText,
+            ThemeSlot.TitlebarIcon, ThemeSlot.IconMain, ThemeSlot.FabBorder, ThemeSlot.FabIcon,
+            ThemeSlot.UnlockLabel, ThemeSlot.UnlockPasswordText, ThemeSlot.UnlockButtonText,
+            ThemeSlot.UnlockFilename, ThemeSlot.EntryTitle, ThemeSlot.EntryUsername,
+            ThemeSlot.EntryGroupPath, ThemeSlot.GroupTitle, ThemeSlot.GroupSubtitle,
+            ThemeSlot.SettingsTitle, ThemeSlot.SettingsSubtitle, ThemeSlot.SettingsCategory,
+            ThemeSlot.EntryFieldLabel, ThemeSlot.EntryFieldValue
+        };
 
         public static void SeedSignaturePaletteIfFirstRun(Context ctx)
         {
             try
             {
                 var prefs = PreferenceManager.GetDefaultSharedPreferences(ctx);
-                bool firstRun = !prefs.GetBoolean(SeededKey, false);
-                bool paletteChanged = prefs.GetInt(VersionKey, 0) < PaletteVersion;
-
-                // First run or a new signature palette -> set everything; otherwise top up unset slots only.
-                ApplyPalette(ctx, force: firstRun || paletteChanged);
-
+                if (prefs.GetInt(VersionKey, 0) >= PaletteVersion)
+                    return;
+                if (prefs.GetBoolean(SeededKey, false))
+                {
+                    foreach (var slot in SeededBlack)
+                        Unseed(ctx, slot, ThemeColors.Black);
+                    foreach (var slot in SeededYellow)
+                        Unseed(ctx, slot, ThemeColors.Yellow);
+                    Unseed(ctx, ThemeSlot.PageNote, ThemeColors.DimGold);
+                }
                 prefs.Edit()
                     .PutBoolean(SeededKey, true)
                     .PutInt(VersionKey, PaletteVersion)
@@ -54,57 +73,15 @@ namespace keepass2android.Theming
             }
             catch (System.Exception e)
             {
-                Kp2aLog.Log("Theme: seeding failed: " + e);
+                Kp2aLog.Log("Theme: palette migration failed: " + e);
             }
         }
 
-        /// <summary>Force the full signature palette (the page's "reset to signature palette" action).</summary>
-        public static void ApplySignaturePalette(Context ctx) => ApplyPalette(ctx, force: true);
-
-        private static void ApplyPalette(Context ctx, bool force)
+        private static void Unseed(Context ctx, ThemeSlot slot, int seeded)
         {
-            // Backgrounds / bodies -> pure black.
-            SetIf(ctx, ThemeSlot.PageBackground, Black, force);
-            SetIf(ctx, ThemeSlot.UnlockBackground, Black, force);
-            SetIf(ctx, ThemeSlot.ListBackground, Black, force);
-            SetIf(ctx, ThemeSlot.TitlebarBackground, Black, force);
-            SetIf(ctx, ThemeSlot.FabBackground, Black, force);
-            SetIf(ctx, ThemeSlot.IconSecondary, Black, force);   // traced icon body
-            SetIf(ctx, ThemeSlot.SettingsBackground, Black, force);
-            SetIf(ctx, ThemeSlot.EntryViewBackground, Black, force);
-
-            // Everything else -> pure yellow.
-            SetIf(ctx, ThemeSlot.PageText, Yellow, force);
-            SetIf(ctx, ThemeSlot.Accent, Yellow, force);
-            SetIf(ctx, ThemeSlot.ToolbarTitle, Yellow, force);
-            SetIf(ctx, ThemeSlot.TitlebarText, Yellow, force);
-            SetIf(ctx, ThemeSlot.TitlebarIcon, Yellow, force);
-            SetIf(ctx, ThemeSlot.IconMain, Yellow, force);       // traced icon border + content
-            SetIf(ctx, ThemeSlot.FabBorder, Yellow, force);
-            SetIf(ctx, ThemeSlot.FabIcon, Yellow, force);
-            SetIf(ctx, ThemeSlot.UnlockLabel, Yellow, force);
-            SetIf(ctx, ThemeSlot.UnlockPasswordText, Yellow, force);
-            SetIf(ctx, ThemeSlot.UnlockButtonText, Yellow, force);
-            SetIf(ctx, ThemeSlot.UnlockFilename, Yellow, force);
-            SetIf(ctx, ThemeSlot.EntryTitle, Yellow, force);
-            SetIf(ctx, ThemeSlot.EntryUsername, Yellow, force);
-            SetIf(ctx, ThemeSlot.EntryGroupPath, Yellow, force);
-            SetIf(ctx, ThemeSlot.GroupTitle, Yellow, force);
-            SetIf(ctx, ThemeSlot.GroupSubtitle, Yellow, force);
-            SetIf(ctx, ThemeSlot.SettingsTitle, Yellow, force);
-            SetIf(ctx, ThemeSlot.SettingsSubtitle, Yellow, force);
-            SetIf(ctx, ThemeSlot.SettingsCategory, Yellow, force);
-            SetIf(ctx, ThemeSlot.EntryFieldLabel, Yellow, force);
-            SetIf(ctx, ThemeSlot.EntryFieldValue, Yellow, force);
-
-            // Descriptions on the UI page (black-yellow-theme skill: dim gold, never grey).
-            SetIf(ctx, ThemeSlot.PageNote, DimGold, force);
-        }
-
-        private static void SetIf(Context ctx, ThemeSlot slot, int argb, bool force)
-        {
-            if (force || !ThemeConfig.HasColor(ctx, ThemeColors.KeyOf(slot)))
-                ThemeConfig.SetColor(ctx, ThemeColors.KeyOf(slot), argb);
+            string key = ThemeColors.KeyOf(slot);
+            if (ThemeConfig.GetColor(ctx, key) == seeded)
+                ThemeConfig.ClearColor(ctx, key);
         }
     }
 }

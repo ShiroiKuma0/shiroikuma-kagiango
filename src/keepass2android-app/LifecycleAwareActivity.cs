@@ -138,6 +138,7 @@ namespace keepass2android
     {
       base.OnContentChanged();
       keepass2android.Theming.Kp2aTheme.ApplyGlobal(this);
+      keepass2android.Theming.Kp2aTheme.ApplyUpstreamGrounds(this);
     }
 
 
