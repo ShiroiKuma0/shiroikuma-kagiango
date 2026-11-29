@@ -85,7 +85,9 @@ namespace keepass2android
 
       base.OnCreateOptionsMenu(menu);
 
-      menu.Add(0, AddCustomIconId, 0, GetString(Resource.String.AddCustomIcon));
+      // Fork (白い熊 鍵暗号 UI): the row says what it does — it adds, and opens the image picker.
+      menu.Add(keepass2android.Theming.SkMenuPills.Group(keepass2android.Theming.IconRole.Message, true), AddCustomIconId, 0, GetString(Resource.String.AddCustomIcon))
+          .SetIcon(Resource.Drawable.baseline_add_24);
 
       return true;
 

@@ -771,6 +771,9 @@ namespace keepass2android
           try
           {
             _dialog.Show();
+            // Fork (白い熊 鍵暗号 UI): a question that deletes has the red main pill.
+            if (TitleKey == UiStringKey.AskDeletePermanently_title)
+              keepass2android.Theming.Kp2aTheme.ApplyAlertDialog(_dialog, true);
           }
           catch (Exception e)
           {
@@ -1757,8 +1760,12 @@ namespace keepass2android
       CreateNotificationChannels();
 
       Kp2a.OnCreate(this);
-      // Fork: seed the signature 白い熊 black/yellow palette on first run.
+      // Fork: take the once-seeded palette out of the preferences (the defaults live in the role
+      // table now), then put the colour roles under every activity before it inflates anything.
       keepass2android.Theming.ThemeSeeder.SeedSignaturePaletteIfFirstRun(this);
+      keepass2android.Theming.SkPalette.Apply(this);
+      RegisterActivityLifecycleCallbacks(new keepass2android.Theming.SkPalette.ThemeCallbacks());
+      keepass2android.Theming.SkToast.Watch(this);
       AndroidEnvironment.UnhandledExceptionRaiser += MyApp_UnhandledExceptionHandler;
 
       IntentFilter intentFilter = new IntentFilter();

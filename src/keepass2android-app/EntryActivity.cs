@@ -428,7 +428,8 @@ namespace keepass2android
 
     private void AddMenuOption(PluginMenuOption menuOption)
     {
-      var menuItem = _menu.Add(menuOption.DisplayText);
+      // Fork (白い熊 鍵暗号 UI): a plug-in's action hands the entry to another app.
+      var menuItem = _menu.Add(keepass2android.Theming.SkMenuPills.Group(keepass2android.Theming.IconRole.Share, true), 0, 0, menuOption.DisplayText);
       menuItem.SetIcon(menuOption.Icon);
       menuItem.SetIntent(menuOption.Intent);
     }
@@ -1277,23 +1278,46 @@ namespace keepass2android
 
     private void ShowPopup(View anchor, string popupKey)
     {
-      //PopupMenu popupMenu = new PopupMenu(this, FindViewById(Resource.Id.entry_user_name));
-      PopupMenu popupMenu = new PopupMenu(this, anchor);
+      // Fork (白い熊 鍵暗号 UI): an AppCompat popup, so its rows are the fork's pill rows; each row
+      // says what it does through its group id (icon colour, ›), and the menu is shifted up
+      // rather than scrolled when it opens low on the screen.
+      var popupMenu = new AndroidX.AppCompat.Widget.PopupMenu(this, anchor);
 
-      AccessManager.PreparePopup(popupMenu);
       int itemId = 0;
       foreach (IPopupMenuItem popupItem in _popupMenuItems[popupKey])
       {
-        popupMenu.Menu.Add(0, itemId, 0, popupItem.Text)
+        popupMenu.Menu.Add(keepass2android.Theming.SkMenuPills.Group(PopupRole(popupItem, out bool opens), opens), itemId, 0, popupItem.Text)
                  .SetIcon(popupItem.Icon);
         itemId++;
       }
 
-      popupMenu.MenuItemClick += delegate (object sender, PopupMenu.MenuItemClickEventArgs args)
+      popupMenu.MenuItemClick += delegate (object sender, AndroidX.AppCompat.Widget.PopupMenu.MenuItemClickEventArgs args)
           {
             _popupMenuItems[popupKey][args.Item.ItemId].HandleClick();
           };
-      popupMenu.Show();
+      keepass2android.Theming.SkMenuPills.Show(popupMenu, anchor);
+    }
+
+    private static keepass2android.Theming.IconRole PopupRole(IPopupMenuItem item, out bool opens)
+    {
+      opens = false;
+      switch (item)
+      {
+        case CopyToClipboardPopupMenuIcon _:
+        case WriteBinaryToFilePopupItem _:
+          return keepass2android.Theming.IconRole.Share;
+        case ToggleVisibilityPopupMenuItem _:
+          return keepass2android.Theming.IconRole.Block;
+        case GotoUrlMenuItem _:
+        case OpenBinaryPopupItem _:
+          opens = true;
+          return keepass2android.Theming.IconRole.Connect;
+        case ViewImagePopupItem _:
+          opens = true;
+          return keepass2android.Theming.IconRole.View;
+        default:
+          return keepass2android.Theming.IconRole.View;
+      }
     }
 
 

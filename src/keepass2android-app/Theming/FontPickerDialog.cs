@@ -56,6 +56,7 @@ namespace keepass2android.Theming
                 onAddFont();
             };
             dlg.Show();
+            Kp2aTheme.ApplyAlertDialog(dlg);
         }
 
         private sealed class FontOptionAdapter : BaseAdapter
@@ -81,6 +82,8 @@ namespace keepass2android.Theming
                 var tv = v.FindViewById<TextView>(Resource.Id.font_name);
                 var opt = _options[position];
                 tv.Text = opt.Label;
+                // a value picker: plain rows in the dialog text colour, never pills
+                tv.SetTextColor(Kp2aTheme.C(_ctx, ThemeSlot.DialogText));
                 tv.Typeface = FontManager.FontTypeface(_ctx, opt.Value, _weight);   // render the name in its own glyphs
                 return v;
             }

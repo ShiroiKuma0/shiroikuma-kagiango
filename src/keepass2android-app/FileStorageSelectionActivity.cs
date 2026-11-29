@@ -138,7 +138,7 @@ namespace keepass2android
 
           btn = new Button(_context);
           btn.LayoutParameters = new GridView.LayoutParams((int)convertDpToPixel(90, _context), (int)convertDpToPixel(110, _context));
-          btn.SetBackgroundResource(Resource.Drawable.storagetype_button_bg);
+          keepass2android.Theming.Kp2aTheme.ApplyTile(btn);
           btn.SetPadding((int)convertDpToPixel(4, _context),
               (int)convertDpToPixel(20, _context),
               (int)convertDpToPixel(4, _context),
@@ -201,7 +201,9 @@ namespace keepass2android
               string[] singleProtocolIds = protocolId.Split(",");
               OnItemSelected(singleProtocolIds[args.Which]);
             });
-        builder.Show();
+        // Fork (白い熊 鍵暗号 UI): each variant opens its storage set-up — an action list of pills.
+        keepass2android.Theming.Kp2aTheme.ShowActionList(builder, position =>
+            new keepass2android.Theming.ListRow(keepass2android.Theming.IconRole.Connect, Resource.Drawable.baseline_folder_open_24, true));
         return;
       }
 

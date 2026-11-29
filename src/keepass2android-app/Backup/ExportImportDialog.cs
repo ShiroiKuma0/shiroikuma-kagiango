@@ -327,7 +327,8 @@ namespace keepass2android.Backup
                     (EventHandler<DialogClickEventArgs>)((s, e) => { }))
                 .Create();
             picker.Show();
-            Kp2aTheme.ApplyAlertDialog(picker);
+            // an action list: picking a backup starts the import
+            Kp2aTheme.ApplyListDialog(picker, position => new ListRow(IconRole.Connect, Resource.Drawable.baseline_history_24));
         }
 
         private void RunImport(string path)
@@ -460,7 +461,7 @@ namespace keepass2android.Backup
                         var start = _exportDir != null && Directory.Exists(_exportDir)
                             ? new DirectoryInfo(_exportDir)
                             : new DirectoryInfo(Android.OS.Environment.ExternalStorageDirectory.AbsolutePath);
-                        BrowseForFolder(start, picked => SaveDir(picked.FullName));
+                        BrowseForDirectory(start, picked => SaveDir(picked.FullName));
                     }))
                 .SetNegativeButton(Resource.String.backup_cancel,
                     (EventHandler<DialogClickEventArgs>)((s, e) => { }))
@@ -478,11 +479,12 @@ namespace keepass2android.Backup
             _onDirChanged?.Invoke();
         }
 
-        private void BrowseForFolder(DirectoryInfo dir, Action<DirectoryInfo> onPick)
+        private void BrowseForDirectory(DirectoryInfo dir, Action<DirectoryInfo> onPick)
         {
             var labels = new List<string>();
             var targets = new List<DirectoryInfo>();
-            labels.Add("✓ " + _activity.GetString(Resource.String.backup_dir_pick_here));
+            // the icon of each pill says what the row is: take this directory, go up, go into one
+            labels.Add(_activity.GetString(Resource.String.backup_dir_pick_here));
             targets.Add(null);
             if (dir.Parent != null)
             {
@@ -493,7 +495,7 @@ namespace keepass2android.Backup
             {
                 foreach (var sub in dir.GetDirectories().OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))
                 {
-                    labels.Add("📁 " + sub.Name);
+                    labels.Add(sub.Name);
                     targets.Add(sub);
                 }
             }
@@ -510,13 +512,17 @@ namespace keepass2android.Backup
                     if (target == null)
                         onPick(dir);
                     else
-                        BrowseForFolder(target, onPick);
+                        BrowseForDirectory(target, onPick);
                 })
                 .SetNegativeButton(Resource.String.backup_cancel,
                     (EventHandler<DialogClickEventArgs>)((s, e) => { }))
                 .Create();
             dialog.Show();
-            Kp2aTheme.ApplyAlertDialog(dialog);
+            bool hasParent = dir.Parent != null;
+            Kp2aTheme.ApplyListDialog(dialog, position =>
+                position == 0 ? new ListRow(IconRole.Connect, Resource.Drawable.baseline_check_24)
+                : position == 1 && hasParent ? new ListRow(IconRole.View, Resource.Drawable.baseline_arrow_back_24, true)
+                : new ListRow(IconRole.View, Resource.Drawable.baseline_folder_24, true));
         }
 
         private bool HasAllFilesAccess() =>
@@ -540,7 +546,7 @@ namespace keepass2android.Backup
                 catch (Exception e)
                 {
                     Kp2aLog.Log("Backup: cannot open all-files-access settings: " + e);
-                    Toast.MakeText(_activity, Resource.String.backup_need_access, ToastLength.Long).Show();
+                    keepass2android.Theming.SkToast.MakeText(_activity, Resource.String.backup_need_access, ToastLength.Long).Show();
                 }
             }
         }

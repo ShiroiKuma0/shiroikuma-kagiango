@@ -25,6 +25,21 @@ using Android.Widget;
 
 namespace keepass2android.Theming
 {
+    /// <summary>What one row of an action list shows: its icon (0 = the one of the role), what it does, and whether it opens something.</summary>
+    public struct ListRow
+    {
+        public IconRole Role;
+        public int Icon;
+        public bool Opens;
+
+        public ListRow(IconRole role, int icon = 0, bool opens = false)
+        {
+            Role = role;
+            Icon = icon;
+            Opens = opens;
+        }
+    }
+
     /// <summary>
     /// Applies the 白い熊 鍵暗号 UI overrides to live views: a global app font + window background
     /// from the base activity, and targeted per-slot colour/font at specific render sites.
@@ -32,17 +47,22 @@ namespace keepass2android.Theming
     /// </summary>
     public static class Kp2aTheme
     {
+        /// <summary>
+        /// A role's colour. Always true: a role with nothing stored has its default from the role
+        /// table (the name is kept from the time a slot could be unset).
+        /// </summary>
         public static bool TryColor(Context ctx, ThemeSlot slot, out Color color)
         {
-            int v = ThemeConfig.GetColor(ctx, ThemeColors.KeyOf(slot));
-            if (v == ThemeColors.ThemeUnset)
-            {
-                color = Color.Transparent;
-                return false;
-            }
-            color = new Color(v);
+            color = new Color(ThemeConfig.Resolve(ctx, slot));
             return true;
         }
+
+        /// <summary>A role's colour.</summary>
+        public static Color C(Context ctx, ThemeSlot slot) => new Color(ThemeConfig.Resolve(ctx, slot));
+
+        /// <summary>A colour with its alpha scaled (the 38 % of a disabled item, the 30 % of a ripple).</summary>
+        public static Color Faded(Color c, int percent) =>
+            new Color(c.R, c.G, c.B, (byte)(c.A * percent / 100));
 
         /// <summary>Cheap check used to short-circuit the global pass.</summary>
         public static bool IsGlobalActive(Context ctx) =>
@@ -305,23 +325,12 @@ namespace keepass2android.Theming
                 return;
             try
             {
+                // every button is a pill (SkPills): the one upstream drew filled is the main one
+                SkPills.Style(button);
                 Context ctx = button.Context;
-                bool hasAccent = TryColor(ctx, ThemeSlot.Accent, out var accent);
-                bool filled = button is Google.Android.Material.Button.MaterialButton
-                    && (((button.BackgroundTintList?.DefaultColor ?? 0) >> 24) & 0xFF) != 0;
-                if (filled)
-                {
-                    if (TryColor(ctx, ThemeSlot.UnlockBackground, out var bg))
-                        button.BackgroundTintList = Csl(bg);
-                    if (hasAccent && button is Google.Android.Material.Button.MaterialButton mb)
-                    {
-                        mb.StrokeColor = Csl(accent);
-                        mb.StrokeWidth = Dp(ctx, 2);
-                    }
-                }
-                if (hasAccent)
-                    AndroidX.Core.Widget.TextViewCompat.SetCompoundDrawableTintList(button, Csl(accent));
-                ApplyColorAndFont(button, ThemeSlot.UnlockButtonText, ctx);
+                if (!SkPills.IsDeleteLabel(ctx, button.Text))
+                    button.SetTextColor(SkPills.Stateful(C(ctx, ThemeSlot.UnlockButtonText)));
+                ApplyFont(button, ThemeColors.KeyOf(ThemeSlot.UnlockButtonText), ctx);
             }
             catch (Exception e)
             {
@@ -369,9 +378,8 @@ namespace keepass2android.Theming
                     }
                     break;
                 case CompoundButton toggle:
+                    // drawn by the view inflater (switch or selection mark); only its label is the unlock screen's
                     ApplyColorAndFont(toggle, ThemeSlot.UnlockLabel, ctx);
-                    if (hasAccent)
-                        toggle.ButtonTintList = Csl(accent);
                     break;
                 case Button button:
                     ApplyUnlockButton(button);
@@ -493,49 +501,144 @@ namespace keepass2android.Theming
         /// Themes an alert dialog after Show(): black rounded surface with an accent border,
         /// themed title/message text and accent buttons. No-op per element when a slot is unset.
         /// </summary>
-        public static void ApplyAlertDialog(Dialog dialog)
+        public static void ApplyAlertDialog(Dialog dialog) => ApplyAlertDialog(dialog, false);
+
+        /// <summary>
+        /// Themes a dialog after Show(): the dialog ground with its frame, title and text in their
+        /// roles, every button a pill (the positive one the main pill; red when the dialog deletes),
+        /// fields, marks and progress bars from their roles.
+        /// </summary>
+        public static void ApplyAlertDialog(Dialog dialog, bool destructive)
         {
             if (dialog == null)
                 return;
             try
             {
                 Context ctx = dialog.Context;
-                bool hasAccent = TryColor(ctx, ThemeSlot.Accent, out var accent);
-                if (TryColor(ctx, ThemeSlot.PageBackground, out var bg))
+                Color accent = C(ctx, ThemeSlot.Accent);
+                dialog.Window?.SetBackgroundDrawable(
+                    SkPills.Panel(ctx, C(ctx, ThemeSlot.DialogGround), C(ctx, ThemeSlot.DialogFrame), 28));
+                dialog.Window?.DecorView?.SetTag(Resource.Id.sk_tag_styled, "sk");
+
+                // AppCompat's title id, or the framework's internal one (ProgressDialog and other
+                // android.app dialogs).
+                var title = dialog.FindViewById<TextView>(Resource.Id.alertTitle);
+                if (title == null)
                 {
-                    var shape = new GradientDrawable();
-                    shape.SetColor(bg);
-                    shape.SetCornerRadius(Dp(ctx, 28));
-                    if (hasAccent)
-                        shape.SetStroke(Dp(ctx, 2), accent);
-                    dialog.Window?.SetBackgroundDrawable(shape);
+                    int frameworkTitle = ctx.Resources.GetIdentifier("alertTitle", "id", "android");
+                    if (frameworkTitle != 0)
+                        title = dialog.FindViewById<TextView>(frameworkTitle);
                 }
-                if (TryColor(ctx, ThemeSlot.PageText, out var text))
+                title?.SetTextColor(C(ctx, ThemeSlot.DialogTitle));
+                dialog.FindViewById<TextView>(Android.Resource.Id.Message)?.SetTextColor(C(ctx, ThemeSlot.DialogText));
+
+                foreach (int id in new[] { Android.Resource.Id.Button1, Android.Resource.Id.Button2, Android.Resource.Id.Button3 })
                 {
-                    // AppCompat's title id, or the framework's internal one (ProgressDialog and
-                    // other android.app dialogs).
-                    var title = dialog.FindViewById<TextView>(Resource.Id.alertTitle);
-                    if (title == null)
-                    {
-                        int frameworkTitle = ctx.Resources.GetIdentifier("alertTitle", "id", "android");
-                        if (frameworkTitle != 0)
-                            title = dialog.FindViewById<TextView>(frameworkTitle);
-                    }
-                    title?.SetTextColor(text);
-                    var message = dialog.FindViewById<TextView>(Android.Resource.Id.Message);
-                    message?.SetTextColor(text);
+                    var button = dialog.FindViewById<Button>(id);
+                    if (button == null)
+                        continue;
+                    if (destructive && id == Android.Resource.Id.Button1)
+                        SkPills.FlagDestructive(button);
+                    else
+                        SkPills.Style(button);
                 }
-                if (hasAccent && dialog is AndroidX.AppCompat.App.AlertDialog ad)
-                {                    ad.GetButton((int)Android.Content.DialogButtonType.Positive)?.SetTextColor(accent);
-                    ad.GetButton((int)Android.Content.DialogButtonType.Negative)?.SetTextColor(accent);
-                    ad.GetButton((int)Android.Content.DialogButtonType.Neutral)?.SetTextColor(accent);
-                }
-                if (hasAccent)
-                    TintProgressBars(dialog.Window?.DecorView, accent);
+                ThemeDialogContent(dialog.Window?.DecorView, ctx);
+                TintProgressBars(dialog.Window?.DecorView, C(ctx, ThemeSlot.Progress));
             }
             catch (Exception e)
             {
                 Kp2aLog.Log("Theme: ApplyAlertDialog failed: " + e);
+            }
+        }
+
+        /// <summary>Shows a dialog and themes it — the one call for every dialog the app builds.</summary>
+        public static AndroidX.AppCompat.App.AlertDialog ShowThemed(AndroidX.AppCompat.App.AlertDialog.Builder builder, bool destructive = false)
+        {
+            var dialog = builder.Create();
+            dialog.Show();
+            if (dialog.ListView != null && dialog.ListView.ChoiceMode == ChoiceMode.None)
+                ApplyListDialog(dialog);
+            else
+                ApplyAlertDialog(dialog, destructive);
+            return dialog;
+        }
+
+        /// <summary>
+        /// What a dialog holds besides title, message and buttons: single- and multi-choice rows,
+        /// plain text and fields, each from its role. Buttons, switches and check boxes were
+        /// already drawn by the view inflater.
+        /// </summary>
+        private static void ThemeDialogContent(View v, Context ctx)
+        {
+            switch (v)
+            {
+                case null:
+                    return;
+                case CheckedTextView choice:
+                    choice.SetTextColor(C(ctx, ThemeSlot.ListRowText));
+                    choice.CheckMarkTintList = new ColorStateList(
+                        new[] { new[] { Android.Resource.Attribute.StateChecked }, new int[0] },
+                        new[] { C(ctx, ThemeSlot.CheckOn).ToArgb(), C(ctx, ThemeSlot.CheckOff).ToArgb() });
+                    break;
+                case EditText field:
+                    field.SetTextColor(C(ctx, ThemeSlot.FieldText));
+                    field.SetHintTextColor(C(ctx, ThemeSlot.FieldHint));
+                    field.SetHighlightColor(C(ctx, ThemeSlot.FieldSelection));
+                    if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
+                        field.TextCursorDrawable?.SetTint(C(ctx, ThemeSlot.FieldCursor).ToArgb());
+                    break;
+                case ListView list:
+                    list.Divider = new ColorDrawable(Color.Transparent);
+                    list.AddOnLayoutChangeListener(new RowsThemer(ctx));
+                    for (int i = 0; i < list.ChildCount; i++)
+                        ThemeDialogContent(list.GetChildAt(i), ctx);
+                    break;
+                case ViewGroup group:
+                    for (int i = 0; i < group.ChildCount; i++)
+                        ThemeDialogContent(group.GetChildAt(i), ctx);
+                    break;
+            }
+        }
+
+        /// <summary>Choice rows recycle: theme the ones on screen after every layout of the list.</summary>
+        private sealed class RowsThemer : Java.Lang.Object, View.IOnLayoutChangeListener
+        {
+            private readonly Context _ctx;
+            public RowsThemer(Context ctx) { _ctx = ctx; }
+            public void OnLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom)
+            {
+                if (v is not ViewGroup group)
+                    return;
+                for (int i = 0; i < group.ChildCount; i++)
+                    if (!(group.GetChildAt(i) is ListView))
+                        ThemeDialogContent(group.GetChildAt(i), _ctx);
+            }
+        }
+
+        /// <summary>
+        /// Called for the button bar of ANY dialog as it is attached (SkPills, through the view
+        /// inflater), so a dialog nobody themed by hand still gets its ground, frame and contents
+        /// from the dialog roles.
+        /// </summary>
+        public static void FrameDialogOf(View dialogButton)
+        {
+            try
+            {
+                View decor = dialogButton?.RootView;
+                if (decor == null || decor.GetTag(Resource.Id.sk_tag_styled) != null)
+                    return;
+                decor.SetTag(Resource.Id.sk_tag_styled, "sk");
+                Context ctx = dialogButton.Context;
+                decor.Background = SkPills.Panel(ctx, C(ctx, ThemeSlot.DialogGround), C(ctx, ThemeSlot.DialogFrame), 28);
+                var title = decor.FindViewById<TextView>(Resource.Id.alertTitle);
+                title?.SetTextColor(C(ctx, ThemeSlot.DialogTitle));
+                decor.FindViewById<TextView>(Android.Resource.Id.Message)?.SetTextColor(C(ctx, ThemeSlot.DialogText));
+                ThemeDialogContent(decor, ctx);
+                TintProgressBars(decor, C(ctx, ThemeSlot.Progress));
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("Theme: FrameDialogOf failed: " + e);
             }
         }
 
@@ -560,7 +663,14 @@ namespace keepass2android.Theming
         /// the dialog only as wide as its widest row.
         /// Rows are recycled, so the adapter's GetView also calls ApplyListDialogRow.
         /// </summary>
-        public static void ApplyListDialog(AndroidX.AppCompat.App.AlertDialog dialog)
+        public static void ApplyListDialog(AndroidX.AppCompat.App.AlertDialog dialog) => ApplyListDialog(dialog, null);
+
+        /// <summary>
+        /// The same, with what each row does: <paramref name="rows"/> is asked per list position for
+        /// the icon, its role and whether the row opens something (a › at its end). A row that
+        /// brings its own icon keeps it; one without gets the icon named here, or the one of its role.
+        /// </summary>
+        public static void ApplyListDialog(AndroidX.AppCompat.App.AlertDialog dialog, Func<int, ListRow> rows)
         {
             if (dialog == null)
                 return;
@@ -573,13 +683,19 @@ namespace keepass2android.Theming
                     return;
                 // rows are drawn as separate bordered buttons, so the gaps between them are the divider
                 list.Divider = new ColorDrawable(Color.Transparent);
-                list.DividerHeight = Dp(ctx, 10);
+                list.DividerHeight = Dp(ctx, 6);
                 list.Selector = new ColorDrawable(Color.Transparent);
                 int pad = Dp(ctx, 16);
                 list.SetPadding(pad, pad, pad, pad);
                 list.SetClipToPadding(false);
-                for (int i = 0; i < list.ChildCount; i++)
-                    ApplyListDialogRow(list.GetChildAt(i));
+                // rows are recycled as the list scrolls: every row the list asks for is styled on
+                // its way out of the adapter, for the position it is bound to
+                if (list.Adapter != null && !(list.Adapter is RowAdapter))
+                    list.Adapter = new RowAdapter(list.Adapter,
+                        (row, position) => ApplyListDialogRow(row, rows?.Invoke(position)));
+                else
+                    for (int i = 0; i < list.ChildCount; i++)
+                        ApplyListDialogRow(list.GetChildAt(i));
 
                 // as wide as the widest row, not Material's fixed dialog width
                 var adapter = list.Adapter;
@@ -604,26 +720,168 @@ namespace keepass2android.Theming
             }
         }
 
-        public static void ApplyListDialogRow(View row)
+        public static void ApplyListDialogRow(View row) => ApplyListDialogRow(row, null);
+
+        /// <summary>
+        /// One row of an action list: a full-width outlined pill, its icon coloured by what the row
+        /// does. The role comes from <paramref name="look"/>, overridden by an IconRole the adapter
+        /// put into the row's Tag (as Java.Lang.Integer); a row that deletes is red throughout.
+        /// </summary>
+        public static void ApplyListDialogRow(View row, ListRow? look)
         {
             if (row is not TextView tv)
                 return;
-            ApplyColorAndFont(tv, ThemeSlot.PageText);
             Context ctx = tv.Context;
-            if (TryColor(ctx, ThemeSlot.PageBackground, out var bg))
+            IconRole role = SkPills.IsDeleteLabel(ctx, tv.Text) ? IconRole.Delete : IconRole.Contact;
+            int iconRes = 0;
+            bool opens = false;
+            if (look.HasValue)
             {
-                // a bordered button with a press ripple, so each row reads as something to tap
-                bool hasAccent = TryColor(ctx, ThemeSlot.Accent, out var accent);
-                var plate = BorderedSurface(ctx, bg, hasAccent, accent, 12);
-                var ripple = new Color(accent.R, accent.G, accent.B, (byte)0x55);
-                tv.Background = new RippleDrawable(Csl(ripple), plate, null);
-                int side = Dp(ctx, 16);
-                tv.SetPadding(side, tv.PaddingTop, side + Dp(ctx, 8), tv.PaddingBottom);
+                role = look.Value.Role;
+                iconRes = look.Value.Icon;
+                opens = look.Value.Opens;
             }
-            if (TryColor(tv.Context, ThemeSlot.IconMain, out var icon))
+            if (tv.Tag is Java.Lang.Integer tagged)
+                role = (IconRole)tagged.IntValue();
+            bool deletes = role == IconRole.Delete;
+            Color frame = deletes ? SkIconRoles.Color(ctx, IconRole.Delete) : C(ctx, ThemeSlot.ListRowFrame);
+            tv.SetTextColor(deletes ? frame : C(ctx, ThemeSlot.ListRowText));
+            ApplyFont(tv, ThemeColors.KeyOf(ThemeSlot.PageText), ctx);
+            tv.Background = SkPills.Pill(ctx, frame, Color.Transparent, false);
+            int side = Dp(ctx, 18);
+            tv.SetPadding(side, tv.PaddingTop, side, tv.PaddingBottom);
+
+            Color icon = SkIconRoles.Color(ctx, role);
+            var relative = tv.GetCompoundDrawablesRelative();
+            var absolute = tv.GetCompoundDrawables();
+            bool ours = (tv.GetTag(Resource.Id.sk_tag_styled) as Java.Lang.String)?.ToString() == RowIconTag;
+            bool bare = true;
+            foreach (var d in relative)
+                if (d != null) bare = false;
+            foreach (var d in absolute)
+                if (d != null) bare = false;
+            if (ours || bare)
             {
-                foreach (var d in tv.GetCompoundDrawables())
-                    if (d != null) { d.Mutate(); d.SetColorFilter(new PorterDuffColorFilter(icon, PorterDuff.Mode.SrcAtop)); }
+                // a row without an icon gets one; a recycled row gets the one of its new position
+                if (iconRes == 0)
+                    iconRes = DefaultRowIcon(role);
+                int size = Math.Max(Dp(ctx, 18), (int)(tv.TextSize * 1.25f));
+                Drawable end = null;
+                if (opens)
+                {
+                    end = AndroidX.Core.Content.ContextCompat.GetDrawable(ctx, Resource.Drawable.baseline_keyboard_arrow_right_24)?.Mutate();
+                    end?.SetTint(frame.ToArgb());   // the › stays in the row's own colour, not the icon's
+                }
+                SetRowIcon(tv, SkIconRoles.Icon(ctx, iconRes, role, size), end);
+                tv.SetTag(Resource.Id.sk_tag_styled, RowIconTag);
+                return;
+            }
+            foreach (var d in relative)
+                if (d != null) { d.Mutate(); d.SetColorFilter(new PorterDuffColorFilter(icon, PorterDuff.Mode.SrcAtop)); }
+            foreach (var d in absolute)
+                if (d != null) { d.Mutate(); d.SetColorFilter(new PorterDuffColorFilter(icon, PorterDuff.Mode.SrcAtop)); }
+        }
+
+        private const string RowIconTag = "sk-row-icon";
+
+        /// <summary>The icon of a row that names none: one per role.</summary>
+        private static int DefaultRowIcon(IconRole role)
+        {
+            switch (role)
+            {
+                case IconRole.Connect: return Resource.Drawable.baseline_file_open_24;
+                case IconRole.Message: return Resource.Drawable.baseline_edit_24;
+                case IconRole.Contact: return Resource.Drawable.baseline_label_24;
+                case IconRole.Share: return Resource.Drawable.baseline_share_24;
+                case IconRole.Block: return Resource.Drawable.baseline_close_24;
+                case IconRole.Delete: return Resource.Drawable.baseline_delete_24;
+                default: return Resource.Drawable.baseline_visibility_24;
+            }
+        }
+
+        /// <summary>Shows a dialog whose list rows are actions: pills, each with the icon of what it does.</summary>
+        public static AndroidX.AppCompat.App.AlertDialog ShowActionList(AndroidX.AppCompat.App.AlertDialog.Builder builder, Func<int, ListRow> rows)
+        {
+            var dialog = builder.Create();
+            dialog.Show();
+            ApplyListDialog(dialog, rows);
+            return dialog;
+        }
+
+        /// <summary>
+        /// Shows a dialog whose list rows are values to pick from (a size, a weight, a language):
+        /// plain rows without an icon, in the dialog text colour — never pills.
+        /// </summary>
+        public static AndroidX.AppCompat.App.AlertDialog ShowChoiceList(AndroidX.AppCompat.App.AlertDialog.Builder builder)
+        {
+            var dialog = builder.Create();
+            dialog.Show();
+            ApplyChoiceList(dialog);
+            return dialog;
+        }
+
+        public static void ApplyChoiceList(AndroidX.AppCompat.App.AlertDialog dialog)
+        {
+            if (dialog == null)
+                return;
+            ApplyAlertDialog(dialog);
+            try
+            {
+                var list = dialog.ListView;
+                if (list?.Adapter == null || list.Adapter is RowAdapter)
+                    return;
+                list.Adapter = new RowAdapter(list.Adapter, (row, position) =>
+                {
+                    if (row is not TextView tv || row is CheckedTextView)
+                        return;
+                    tv.SetTextColor(C(tv.Context, ThemeSlot.DialogText));
+                    ApplyFont(tv, ThemeColors.AppFontKey, tv.Context);
+                });
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("Theme: ApplyChoiceList failed: " + e);
+            }
+        }
+
+        /// <summary>
+        /// Hands every row of a dialog's list to a styler as the list asks for it — rows are
+        /// recycled, so styling the ones on screen once is not enough.
+        /// </summary>
+        private sealed class RowAdapter : BaseAdapter
+        {
+            private readonly IListAdapter _inner;
+            private readonly Action<View, int> _style;
+
+            public RowAdapter(IListAdapter inner, Action<View, int> style)
+            {
+                _inner = inner;
+                _style = style;
+            }
+
+            public override int Count => _inner.Count;
+            public override Java.Lang.Object GetItem(int position) => _inner.GetItem(position);
+            public override long GetItemId(int position) => _inner.GetItemId(position);
+            public override bool HasStableIds => _inner.HasStableIds;
+            public override int ViewTypeCount => _inner.ViewTypeCount;
+            public override int GetItemViewType(int position) => _inner.GetItemViewType(position);
+            public override bool AreAllItemsEnabled() => _inner.AreAllItemsEnabled();
+            public override bool IsEnabled(int position) => _inner.IsEnabled(position);
+            public override void RegisterDataSetObserver(Android.Database.DataSetObserver observer) => _inner.RegisterDataSetObserver(observer);
+            public override void UnregisterDataSetObserver(Android.Database.DataSetObserver observer) => _inner.UnregisterDataSetObserver(observer);
+
+            public override View GetView(int position, View convertView, ViewGroup parent)
+            {
+                View row = _inner.GetView(position, convertView, parent);
+                try
+                {
+                    _style(row, position);
+                }
+                catch (Exception e)
+                {
+                    Kp2aLog.Log("Theme: list row failed: " + e);
+                }
+                return row;
             }
         }
 
@@ -754,34 +1012,12 @@ namespace keepass2android.Theming
                     ThemeEditField(field, ctx, true);
                     break;
                 case CompoundButton toggle:
+                    // drawn by the view inflater (switch or selection mark); only its label is the form's
                     ApplyColorAndFont(toggle, ThemeSlot.EntryFieldLabel, ctx);
-                    if (hasAccent)
-                        toggle.ButtonTintList = Csl(accent);
-                    break;
-                case Google.Android.Material.Button.MaterialButton mb:
-                    if (hasBg && (((mb.BackgroundTintList?.DefaultColor ?? 0) >> 24) & 0xFF) != 0)
-                    {
-                        // a filled button (the password generator): black fill, accent ring
-                        mb.BackgroundTintList = Csl(bg);
-                        if (hasAccent)
-                            mb.StrokeWidth = Dp(ctx, 2);
-                    }
-                    if (hasAccent)
-                    {
-                        mb.SetTextColor(accent);
-                        mb.IconTint = Csl(accent);
-                        mb.StrokeColor = Csl(accent);
-                        mb.RippleColor = Csl(new Color(accent.R, accent.G, accent.B, (byte)0x33));
-                        AndroidX.Core.Widget.TextViewCompat.SetCompoundDrawableTintList(mb, Csl(accent));
-                    }
-                    ApplyFont(mb, ThemeColors.KeyOf(ThemeSlot.EntryFieldLabel), ctx);
                     break;
                 case Button button:
-                    if (hasAccent)
-                    {
-                        button.SetTextColor(accent);
-                        AndroidX.Core.Widget.TextViewCompat.SetCompoundDrawableTintList(button, Csl(accent));
-                    }
+                    // every button is a pill (SkPills): the one upstream drew filled is the main one
+                    SkPills.Style(button);
                     ApplyFont(button, ThemeColors.KeyOf(ThemeSlot.EntryFieldLabel), ctx);
                     break;
                 case TextView label:
@@ -841,13 +1077,19 @@ namespace keepass2android.Theming
             public void OnChildViewDetachedFromWindow(View view) { }
         }
 
-        /// <summary>One preference row: title/summary/icon; category headers have no summary view.</summary>
+        /// <summary>
+        /// One preference row. A category header is a heading; a row with a switch or check box is
+        /// a control row and stays plain, its widget the outlined switch; every other row opens
+        /// something, so its title is an outlined pill that hugs the label, with a › — its summary
+        /// beneath in the description colour. Every row gets an icon coloured by what it does.
+        /// </summary>
         public static void ApplyPreferenceRow(View row)
         {
             if (row == null)
                 return;
             try
             {
+                Context ctx = row.Context;
                 var title = row.FindViewById<TextView>(Android.Resource.Id.Title);
                 var summary = row.FindViewById<TextView>(Android.Resource.Id.Summary);
                 bool isCategory = summary == null;
@@ -857,9 +1099,40 @@ namespace keepass2android.Theming
                     ApplyColorAndFont(summary, ThemeSlot.SettingsSubtitle);
 
                 var icon = row.FindViewById<ImageView>(Android.Resource.Id.Icon);
-                if (icon?.Drawable != null && TryColor(row.Context, ThemeSlot.SettingsTitle, out var iconColor))
-                    icon.SetColorFilter(iconColor);
+                if (icon?.Drawable != null)
+                    icon.SetColorFilter(C(ctx, ThemeSlot.SettingsTitle));
 
+                if (isCategory || title == null)
+                    return;
+
+                bool control = HasWidget(row);
+                // rows recycle between kinds, so both looks are set every time
+                row.SetMinimumHeight(0);
+                if (control)
+                {
+                    title.Background = null;
+                    title.SetPadding(0, 0, 0, 0);
+                    SetRowIcon(title, PreferenceIcon(ctx, title.Text, true), null);
+                }
+                else
+                {
+                    bool deletes = SkPills.IsDeleteLabel(ctx, title.Text);
+                    Color frame = deletes ? C(ctx, ThemeSlot.ButtonDelete) : C(ctx, ThemeSlot.ButtonFrame);
+                    if (deletes)
+                        title.SetTextColor(frame);
+                    title.Background = row.Enabled
+                        ? SkPills.Pill(ctx, frame, Color.Transparent, false)
+                        : SkPills.Pill(ctx, Faded(frame, SkPills.DisabledPercent), Color.Transparent, false);
+                    title.SetPadding(Dp(ctx, 14), Dp(ctx, 7), Dp(ctx, 12), Dp(ctx, 7));
+                    var chevron = AndroidX.Core.Content.ContextCompat.GetDrawable(ctx, Resource.Drawable.baseline_keyboard_arrow_right_24)?.Mutate();
+                    chevron?.SetTint(frame.ToArgb());
+                    SetRowIcon(title, PreferenceIcon(ctx, title.Text, false), chevron);
+                    if (title.LayoutParameters is ViewGroup.MarginLayoutParams lp && lp.BottomMargin != Dp(ctx, 3))
+                    {
+                        lp.BottomMargin = Dp(ctx, 3);
+                        title.LayoutParameters = lp;
+                    }
+                }
                 ApplyToggleAccent(row);
             }
             catch (Exception e)
@@ -868,34 +1141,177 @@ namespace keepass2android.Theming
             }
         }
 
-        /// <summary>Accent the row's switch/checkbox: accent when checked, grey when off.</summary>
+        private static bool HasWidget(View row)
+        {
+            var frame = row.FindViewById<ViewGroup>(Android.Resource.Id.WidgetFrame);
+            if (frame == null || frame.Visibility != ViewStates.Visible)
+                return false;
+            for (int i = 0; i < frame.ChildCount; i++)
+                if (frame.GetChildAt(i) is CompoundButton)
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The icon of a settings row, told from what its title says the row is about: a row that
+        /// locks or hides is rose, one that syncs or opens is green, one that writes is blue, one
+        /// that copies or exports is orange, one that deletes is red, the rest view / settings.
+        /// </summary>
+        private static Drawable PreferenceIcon(Context ctx, string title, bool control)
+        {
+            string t = (title ?? "").ToLowerInvariant();
+            bool Has(params string[] words)
+            {
+                foreach (string w in words)
+                    if (t.Contains(w))
+                        return true;
+                return false;
+            }
+            int res;
+            IconRole role;
+            if (SkPills.IsDeleteLabel(ctx, title) || Has("delete", "remove", "clear", "削除", "消去"))
+            { res = Resource.Drawable.baseline_delete_24; role = IconRole.Delete; }
+            else if (Has("lock", "secur", "hide", "protect", "screenshot", "fingerprint", "biometric", "ロック", "保護", "指紋", "生体", "隠", "セキュリティ"))
+            { res = Resource.Drawable.baseline_lock_24; role = IconRole.Block; }
+            else if (Has("password", "key", "totp", "passkey", "パスワード", "キー", "鍵"))
+            { res = Resource.Drawable.baseline_vpn_key_24; role = IconRole.Block; }
+            else if (Has("sync", "offline", "cache", "backup", "同期", "オフライン", "キャッシュ", "バックアップ"))
+            { res = Resource.Drawable.baseline_sync_24; role = IconRole.Connect; }
+            else if (Has("clipboard", "copy", "export", "import", "クリップボード", "コピー", "エクスポート", "インポート"))
+            { res = Resource.Drawable.baseline_content_copy_24; role = IconRole.Share; }
+            else if (Has("keyboard", "autofill", "input", "キーボード", "自動入力", "入力"))
+            { res = Resource.Drawable.baseline_edit_24; role = IconRole.Message; }
+            else if (Has("file", "database", "directory", "ファイル", "データベース"))
+            { res = Resource.Drawable.baseline_folder_open_24; role = IconRole.Contact; }
+            else if (Has("timeout", "time", "delay", "タイムアウト", "時間"))
+            { res = Resource.Drawable.baseline_schedule_24; role = IconRole.View; }
+            else if (Has("search", "検索"))
+            { res = Resource.Drawable.baseline_search_24; role = IconRole.View; }
+            else if (Has("icon", "theme", "design", "font", "language", "アイコン", "テーマ", "デザイン", "フォント", "言語"))
+            { res = Resource.Drawable.baseline_image_24; role = IconRole.View; }
+            else if (Has("about", "help", "info", "について", "ヘルプ", "情報"))
+            { res = Resource.Drawable.baseline_info_24; role = IconRole.View; }
+            else
+            { res = control ? Resource.Drawable.baseline_check_24 : Resource.Drawable.baseline_settings_24; role = IconRole.View; }
+            return SkIconRoles.Icon(ctx, res, role, 1);
+        }
+
+        /// <summary>
+        /// Puts an icon at the start of a label (and optionally one at its end), sized by the label:
+        /// 1.25 × its text size, never under 18 dp (black-yellow-theme skill, "Row icons").
+        /// </summary>
+        public static void SetRowIcon(TextView label, Drawable start, Drawable end)
+        {
+            if (label == null)
+                return;
+            Context ctx = label.Context;
+            int size = Math.Max(Dp(ctx, 18), (int)(label.TextSize * 1.25f));
+            start?.SetBounds(0, 0, size, size);
+            end?.SetBounds(0, 0, size, size);
+            label.SetCompoundDrawablesRelative(start, null, end, null);
+            label.CompoundDrawablePadding = size / 2;
+            label.Gravity = GravityFlags.CenterVertical | GravityFlags.Start;
+        }
+
+        /// <summary>The row's widget: a switch or a settings check box is the outlined switch.</summary>
         private static void ApplyToggleAccent(View row)
         {
             var frame = row.FindViewById<ViewGroup>(Android.Resource.Id.WidgetFrame);
-            if (frame == null || !TryColor(row.Context, ThemeSlot.Accent, out var accent))
+            if (frame == null)
                 return;
-            var off = new Color(unchecked((int)0xFF888888));
             for (int i = 0; i < frame.ChildCount; i++)
             {
                 var child = frame.GetChildAt(i);
-                if (child is AndroidX.AppCompat.Widget.SwitchCompat sw)
-                {
-                    sw.ThumbTintList = CheckedCsl(accent, off);
-                    var trackOn = new Color(accent.R, accent.G, accent.B, (byte)0x66);
-                    var trackOff = new Color(off.R, off.G, off.B, (byte)0x66);
-                    sw.TrackTintList = CheckedCsl(trackOn, trackOff);
-                }
-                else if (child is CompoundButton cb)
-                {
-                    cb.ButtonTintList = CheckedCsl(accent, off);
-                }
+                if (child.GetTag(Resource.Id.sk_tag_styled) != null)
+                    continue;
+                if (child is AndroidX.AppCompat.Widget.SwitchCompat || child is Switch)
+                    SkSwitches.OnSwitch((CompoundButton)child);
+                else if (child is RadioButton radio)
+                    SkSwitches.AsRadioMark(radio);
+                else if (child is CompoundButton box)
+                    SkSwitches.AsSwitch(box);
+                else
+                    continue;
+                child.SetTag(Resource.Id.sk_tag_styled, "sk");
             }
         }
 
-        private static ColorStateList CheckedCsl(Color on, Color off) =>
-            new ColorStateList(
-                new[] { new[] { Android.Resource.Attribute.StateChecked }, new int[0] },
-                new[] { on.ToArgb(), off.ToArgb() });
+        // ---- colours upstream wrote into its layouts as literals ---------------------------------
+        // The fork does not edit upstream's layouts, and no resources loader reaches a literal, so
+        // these few views are repainted from their roles: as they are inflated (SkViewInflater,
+        // by id), or when an activity's content is set.
+
+        /// <summary>A text view whose layout pins a literal colour gets its role instead.</summary>
+        public static void FixLiteralText(TextView tv)
+        {
+            int id = tv.Id;
+            if (id == View.NoId)
+                return;
+            Context ctx = tv.Context;
+            if (id == Resource.Id.nav_app_name)
+                tv.SetTextColor(C(ctx, ThemeSlot.DrawerText));
+            else if (id == Resource.Id.image_list_view_row_text_view || id == Resource.Id.disabled_query_text ||
+                     id == Resource.Id.file_filename || id == Resource.Id.icon_text || id == Resource.Id.fingerprint_status)
+                tv.SetTextColor(C(ctx, ThemeSlot.ListRowText));
+            else if (id == Resource.Id.txtVersion || id == Resource.Id.txtStatus || id == Resource.Id.txtAuthor)
+                tv.SetTextColor(C(ctx, ThemeSlot.TextSecondary));
+        }
+
+        /// <summary>The hairlines upstream drew in grey.</summary>
+        public static bool IsLiteralDivider(int id) =>
+            id == Resource.Id.divider2 || id == Resource.Id.line_below_spinner || id == Resource.Id.dividerTop;
+
+        /// <summary>The ⋮ of an entry field, tinted with a colour name in the layout.</summary>
+        public static void FixLiteralImage(ImageView image)
+        {
+            int id = image.Id;
+            if (id == Resource.Id.username_vdots || id == Resource.Id.url_vdots || id == Resource.Id.password_vdots ||
+                id == Resource.Id.totp_vdots || id == Resource.Id.comment_vdots || id == Resource.Id.group_name_vdots)
+                image.ImageTintList = Csl(C(image.Context, ThemeSlot.IconTint));
+        }
+
+        /// <summary>
+        /// The two screens that pick a database or a storage type: upstream's blue gradient and
+        /// grey grid plate become the background role.
+        /// </summary>
+        public static void ApplyUpstreamGrounds(Activity activity)
+        {
+            try
+            {
+                var grid = activity.FindViewById<GridView>(Resource.Id.gridview);
+                if (grid == null)
+                    return;
+                Color ground = C(activity, ThemeSlot.Background);
+                grid.SetBackgroundColor(ground);
+                (grid.Parent as View)?.SetBackgroundColor(ground);
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("Theme: ApplyUpstreamGrounds failed: " + e);
+            }
+        }
+
+        /// <summary>A tile of those two screens (a button built in code): an outlined box, never a grey slab.</summary>
+        public static void ApplyTile(Button tile)
+        {
+            if (tile == null)
+                return;
+            try
+            {
+                Context ctx = tile.Context;
+                Color frame = C(ctx, ThemeSlot.ButtonFrame);
+                var shape = SkPills.Panel(ctx, C(ctx, ThemeSlot.ButtonGround), frame, 12, SkPills.RegularStrokeDp);
+                var mask = SkPills.Panel(ctx, Color.White, Color.White, 12, 0);
+                tile.Background = new RippleDrawable(Csl(Faded(frame, SkPills.RipplePercent)), shape, mask);
+                tile.StateListAnimator = null;
+                tile.SetTextColor(C(ctx, ThemeSlot.ButtonText));
+                ApplyFont(tile, ThemeColors.AppFontKey, ctx);
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("Theme: ApplyTile failed: " + e);
+            }
+        }
 
         // ---- title row (the group-screen ActionBar's backing toolbar) -----------------------------
 

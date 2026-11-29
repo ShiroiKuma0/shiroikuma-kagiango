@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 白い熊 鍵暗号: the strings of the App language picker (Theming/SkLanguage.cs).
+     The title is the existing theme_app_language. -->
+<resources>
+  <string name="sk_lang_row_label">Language: %1$s</string>
+  <string name="sk_lang_system_default">System default</string>
+</resources>

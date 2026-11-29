@@ -242,7 +242,20 @@ namespace keepass2android.services.AutofillBase
 
     public static RemoteViews NewRemoteViews(string packageName, string remoteViewsText, int drawableId)
     {
-      RemoteViews presentation = new RemoteViews(packageName, Resource.Layout.autofill_service_list_item);
+      // Fork: the fork's copy of the row carries no colour; ground and text come from the roles.
+      RemoteViews presentation = new RemoteViews(packageName, Resource.Layout.sk_autofill_service_list_item);
+      try
+      {
+        var ctx = Android.App.Application.Context;
+        presentation.SetInt(Resource.Id.sk_autofill_row, "setBackgroundColor",
+            keepass2android.Theming.ThemeConfig.Resolve(ctx, keepass2android.Theming.ThemeSlot.MenuGround));
+        presentation.SetTextColor(Resource.Id.text,
+            new Android.Graphics.Color(keepass2android.Theming.ThemeConfig.Resolve(ctx, keepass2android.Theming.ThemeSlot.MenuLabel)));
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("Theme: autofill row failed: " + e);
+      }
       presentation.SetTextViewText(Resource.Id.text, remoteViewsText);
       presentation.SetImageViewResource(Resource.Id.icon, drawableId);
       return presentation;

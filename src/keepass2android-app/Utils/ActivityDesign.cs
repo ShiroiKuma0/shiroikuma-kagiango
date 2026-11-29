@@ -63,11 +63,17 @@ namespace keepass2android
     public void ApplyTheme()
     {
       _currentThemeId = NightModePreference;
-      AppCompatDelegate.DefaultNightMode = _currentThemeId.Value;
+      // Fork: one mode, always. The colours come from the roles, not from day or night, and a
+      // night-qualified copy of a colour resource would beat the value the role loader lays
+      // over it (Theming/SkPalette.cs), so the night resources must never be the ones read.
+      AppCompatDelegate.DefaultNightMode = AppCompatDelegate.ModeNightNo;
       _secureWindow = SecureWindowPref();
 
       _currentIconSet = PreferenceManager.GetDefaultSharedPreferences(_activity)
           .GetString("IconSetKey", _activity.PackageName);
+
+      // Fork: the colour roles, as early as an activity can ask for them (see Theming/SkPalette.cs).
+      keepass2android.Theming.SkPalette.Prepare(_activity);
     }
 
 
@@ -121,6 +127,8 @@ namespace keepass2android
     {
 
       _activity.SetTheme(Resource.Style.Kp2aTheme_Dialog);
+      // Fork: SetTheme laid the dialog theme over the role overlay; put the overlay back on top.
+      keepass2android.Theming.SkPalette.Prepare(_activity);
 
 
     }

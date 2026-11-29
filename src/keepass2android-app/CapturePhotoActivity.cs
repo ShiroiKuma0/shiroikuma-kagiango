@@ -255,7 +255,7 @@ namespace keepass2android
 
       // SetMessage and SetItems are mutually exclusive in AlertDialog — using both
       // suppresses the item list. The warning is shown as the title instead.
-      new MaterialAlertDialogBuilder(this)
+      var sizeBuilder = new MaterialAlertDialogBuilder(this)
           .SetTitle(Resource.String.capture_attachment_size_warning)
           .SetItems(items, (_, e) =>
           {
@@ -272,8 +272,9 @@ namespace keepass2android
             // Let the user retake the shot.
             FindViewById<ImageButton>(Resource.Id.btn_capture)!.Enabled = true;
           })
-          .SetCancelable(false)
-          .Show();
+          .SetCancelable(false);
+      // Fork (白い熊 鍵暗号 UI): a value picker — plain rows in the dialog text colour, no pills.
+      keepass2android.Theming.Kp2aTheme.ShowChoiceList(sizeBuilder);
     }
 
     private void FinishWithBytes(byte[] jpeg)

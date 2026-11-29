@@ -154,7 +154,7 @@ namespace keepass2android
             }
             else
             {
-              Toast.MakeText(this, GetString(Resource.String.ssid_empty_or_exists), ToastLength.Short).Show();
+              keepass2android.Theming.SkToast.MakeText(this, GetString(Resource.String.ssid_empty_or_exists), ToastLength.Short).Show();
             }
           })
           .SetNegativeButton(Android.Resource.String.Cancel, (sender, args) => { })
@@ -181,7 +181,7 @@ namespace keepass2android
       }
       else
       {
-        Toast.MakeText(this, GetString(Resource.String.ssid_empty_or_exists), ToastLength.Short).Show();
+        keepass2android.Theming.SkToast.MakeText(this, GetString(Resource.String.ssid_empty_or_exists), ToastLength.Short).Show();
       }
     }
 
@@ -206,11 +206,11 @@ namespace keepass2android
       {
         if (grantResults.Length > 0 && grantResults[0] == Permission.Granted)
         {
-          Toast.MakeText(this, GetString(Resource.String.permission_granted), ToastLength.Short).Show();
+          keepass2android.Theming.SkToast.MakeText(this, GetString(Resource.String.permission_granted), ToastLength.Short).Show();
         }
         else
         {
-          Toast.MakeText(this, GetString(Resource.String.permission_denied), ToastLength.Short).Show();
+          keepass2android.Theming.SkToast.MakeText(this, GetString(Resource.String.permission_denied), ToastLength.Short).Show();
           Finish();
         }
       }

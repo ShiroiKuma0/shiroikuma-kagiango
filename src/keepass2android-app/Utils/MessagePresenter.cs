@@ -63,7 +63,7 @@ namespace keepass2android.Utils
     {
       new Handler(Looper.MainLooper).Post(() =>
       {
-        Toast.MakeText(App.Context, message.Text, ToastLength.Long).Show();
+        keepass2android.Theming.SkToast.MakeText(App.Context, message.Text, ToastLength.Long).Show();
       });
     }
 

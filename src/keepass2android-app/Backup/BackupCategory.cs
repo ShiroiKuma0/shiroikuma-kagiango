@@ -64,7 +64,7 @@ namespace keepass2android.Backup
         public static readonly BackupCategory[] All =
         {
             new BackupCategory { Id = "appearance",         LabelRes = Resource.String.backup_cat_appearance,
-                                 KeyPrefixes = new[] { "theme_color_" } },
+                                 KeyPrefixes = new[] { "theme_color_", "theme_ui_" } },
             new BackupCategory { Id = "fonts",              LabelRes = Resource.String.backup_cat_fonts,
                                  KeyPrefixes = new[] { "font_family_", "font_weight_", "font_size_" } },
             new BackupCategory { Id = "fonts.files",        ParentId = "fonts", LabelRes = Resource.String.backup_cat_fonts_files,

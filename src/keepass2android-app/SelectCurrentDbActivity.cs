@@ -153,18 +153,18 @@ namespace keepass2android
           drawable = App.Kp2a.GetStorageIcon(Util.GetProtocolId(db.Ioc));
           displayName = db.KpDatabase.Name;
           displayName += "\n" + App.Kp2a.GetFileStorage(db.Ioc).GetDisplayName(db.Ioc);
-          btn.SetBackgroundResource(Resource.Drawable.storagetype_button_bg);
+          keepass2android.Theming.Kp2aTheme.ApplyTile(btn);
         }
         else if (position < _displayedDatabases.Count + _autoExecItems.Count)
         {
           var item = _autoExecItems[position - _displayedDatabases.Count];
           drawable = App.Kp2a.GetResourceDrawable("baseline_file_open_24");
           displayName = item.Entry.Strings.ReadSafe(PwDefs.TitleField);
-          btn.SetBackgroundResource(Resource.Drawable.storagetype_button_bg_dark);
+          keepass2android.Theming.Kp2aTheme.ApplyTile(btn);
         }
         else
         {
-          btn.SetBackgroundResource(Resource.Drawable.storagetype_button_bg);
+          keepass2android.Theming.Kp2aTheme.ApplyTile(btn);
           displayName = _context.GetString(Resource.String.start_open_file);
           drawable = App.Kp2a.GetResourceDrawable("baseline_file_open_24");
         }

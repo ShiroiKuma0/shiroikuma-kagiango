@@ -127,24 +127,10 @@ namespace keepass2android.search
 
 
 
-    public override void OnCreateContextMenu(IContextMenu menu, View v,
-        IContextMenuContextMenuInfo menuInfo)
-    {
-
-      AdapterView.AdapterContextMenuInfo acmi = (AdapterView.AdapterContextMenuInfo)menuInfo;
-      ClickView cv = (ClickView)acmi.TargetView;
-      cv.OnCreateMenu(menu, menuInfo);
-    }
-
-    public override bool OnContextItemSelected(IMenuItem item)
-    {
-      AdapterView.AdapterContextMenuInfo acmi = (AdapterView.AdapterContextMenuInfo)item.MenuInfo;
-      ClickView cv = (ClickView)acmi.TargetView;
-
-      bool result;
-
-      return cv.OnContextItemSelected(item);
-    }
+    // Fork (白い熊 鍵暗号 UI): the platform context menu (OnCreateContextMenu / OnContextItemSelected)
+    // that stood here was dead — no list registers for it, long-press starts the selection bar, and
+    // its rows are not ClickViews. Removed, so that no menu the theme cannot draw can come back;
+    // a long-press menu is an AppCompat PopupMenu shown through SkMenuPills.Show.
 
 
     public override bool OnSearchRequested()

@@ -28,18 +28,68 @@ namespace keepass2android.Theming
         private static ISharedPreferences Prefs(Context ctx) =>
             PreferenceManager.GetDefaultSharedPreferences(ctx);
 
-        // --- colours (per-slot ARGB int, ThemeUnset = no override) ---------------------------------
+        // --- colours (per-role ARGB int; nothing stored = the role's default) ----------------------
+        /// <summary>What is stored for a role, or ThemeUnset.</summary>
         public static int GetColor(Context ctx, string key) =>
             Prefs(ctx).GetInt("theme_color_" + key, ThemeColors.ThemeUnset);
 
         public static bool HasColor(Context ctx, string key) =>
             GetColor(ctx, key) != ThemeColors.ThemeUnset;
 
-        public static void SetColor(Context ctx, string key, int argb) =>
+        public static void SetColor(Context ctx, string key, int argb)
+        {
             Prefs(ctx).Edit().PutInt("theme_color_" + key, argb).Apply();
+            SkPalette.Changed();
+        }
 
-        public static void ClearColor(Context ctx, string key) =>
+        public static void ClearColor(Context ctx, string key)
+        {
             Prefs(ctx).Edit().Remove("theme_color_" + key).Apply();
+            SkPalette.Changed();
+        }
+
+        /// <summary>Back to the defaults: every stored colour goes.</summary>
+        public static void ClearAllColors(Context ctx)
+        {
+            var edit = Prefs(ctx).Edit();
+            foreach (var info in ThemeColors.All)
+                if (info.HasColor)
+                    edit.Remove("theme_color_" + info.Key);
+            edit.Apply();
+            SkPalette.Changed();
+        }
+
+        /// <summary>A role's colour: what is stored for it, else its default from the role table.</summary>
+        public static int Resolve(Context ctx, ThemeSlot slot) => Resolve(ctx, slot, 0);
+
+        private static int Resolve(Context ctx, ThemeSlot slot, int depth)
+        {
+            ColorSlotInfo info = ThemeColors.Get(slot);
+            int stored = GetColor(ctx, info.Key);
+            if (stored != ThemeColors.ThemeUnset)
+                return stored;
+            return Default(ctx, info, depth);
+        }
+
+        /// <summary>The colour a role has while nothing is stored for it.</summary>
+        public static int DefaultOf(Context ctx, ThemeSlot slot) => Default(ctx, ThemeColors.Get(slot), 0);
+
+        private static int Default(Context ctx, ColorSlotInfo info, int depth)
+        {
+            if (depth > 8)
+                return ThemeColors.Yellow;   // a cycle in the table; never expected
+            switch (info.DefaultKind)
+            {
+                case RoleDefaultKind.Literal:
+                    return info.Literal;
+                case RoleDefaultKind.Ref:
+                    return Resolve(ctx, info.RefA, depth + 1);
+                case RoleDefaultKind.Mix:
+                    return ThemeColors.MixArgb(Resolve(ctx, info.RefA, depth + 1), Resolve(ctx, info.RefB, depth + 1), info.MixPercent);
+                default:
+                    return ThemeColors.Yellow;
+            }
+        }
 
         // --- per-slot fonts ------------------------------------------------------------------------
         // family: "" = system/global default, "@monospace" = monospace, else an imported file name.
@@ -62,5 +112,14 @@ namespace keepass2android.Theming
 
         public static void SetFontSizeSp(Context ctx, string key, int value) =>
             Prefs(ctx).Edit().PutInt("font_size_" + key, value).Apply();
+
+        // --- the UI page's own arrangement (travels in the export with the colours) ----------------
+        public const string SectionOrderKey = "theme_ui_section_order";
+        public const string SectionsOpenKey = "theme_ui_sections_open";
+
+        public static string GetString(Context ctx, string key) => Prefs(ctx).GetString(key, "");
+
+        public static void SetString(Context ctx, string key, string value) =>
+            Prefs(ctx).Edit().PutString(key, value ?? "").Apply();
     }
 }
