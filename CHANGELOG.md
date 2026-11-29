@@ -1,11 +1,63 @@
 # 白い熊 鍵暗号 — changes on top of keepass2android
 
-Fork of [keepass2android](https://github.com/PhilippC/keepass2android) `1.15-r3`, branch `custom`.
-Everything below is on top of stock. Current release: **1.15-r3+021** (2026-11-20).
+Fork of [keepass2android](https://github.com/PhilippC/keepass2android) `1.16-r1`, branch `custom`.
+Current release: **1.16-r1+001** (2026-11-29). The newest release is described first; everything
+below it is the fork as it stood at `1.15-r3+021` (2026-11-20), all of it on top of stock.
 
-Rebased onto upstream `1.15-r3` (versionCode 251), which brings the #3066 fix — background sync no
-longer loses the keyfile — plus Crowdin translation updates. The fork build counter restarts at `+1`
-on each new upstream line; versionCode `<UPSTREAM_CODE>*10000+N` keeps upgrades monotonic across it.
+## New in 1.16-r1+001 (2026-11-29) — on upstream `1.16-r1`
+
+Rebased onto upstream `1.16-r1` (versionCode 256), which brings passkey support, taking a photo as an attachment, and upstream's own fixes. The fork build counter restarts at `+001`. One artefact: `shiroikuma-kagiango_1.16-r1+001_arm64-v8a.apk` (arm64-v8a, signed). This build has been compiled and compared in the code; it has not yet been checked on a device.
+
+### Colours — every item a settable role
+- **104 colour roles** instead of 33 seeded slots (`Theming/ThemeColors.cs`): foundation, text, buttons, dialogs, switches, check boxes and radio buttons, menus, lists, text fields, bars, unlock screen, entry list, list icons, floating button, entry view, settings pages, toasts, and the UI page itself with its seven section-icon colours.
+- **Nothing is stored until a colour is set.** A role's default names another role (or a mix of two), so changing a foundation colour reaches every item that was never given a colour of its own. The two primaries `#FFFF00` and `#000000` and the colours that carry meaning are written once, in the role table. The palette that earlier builds seeded into the preferences is taken out again once; colours that were chosen by hand are kept.
+- **Upstream's layouts stay untouched.** An overlay (`ThemeOverlay.Sk`, 87 colour attributes) points upstream's and Material's colour attributes at role colour resources, and a resources loader lays the stored colours over them and over upstream's 46 `md_theme_*` names before any activity inflates anything (Android 11 and later; older systems show each role's default). A screen built from older colours rebuilds itself when it comes back.
+- **One colour mode.** Upstream's night colours would override the roles, so the app no longer follows the Light / Dark / System design setting.
+- Literal colours upstream wrote into layouts are repainted from roles: grey hairlines, the drawer's app name, black text on preference rows, grey plug-in details, the ⋮ of entry fields, the blue gradient and grey tiles of the database and storage pickers, and the row the autofill service shows in other apps.
+- **Menu icon colours** moved to the family's current defaults: heavy green `#00A550`, heavy blue `#0066FF`, light blue `#00B0FF`, orange `#FF8000`, rose `#FF3D7F`, red `#FF0000`.
+
+### Buttons, switches, dialogs
+- **Every button is an outlined pill**, app-wide, through the theme's view inflater: 3 dp and bold for the main action (a button upstream drew filled, a dialog's confirming button), 1.25 dp otherwise, never filled; a button that deletes is red. Icon-only buttons stay glyphs.
+- **Every dialog** gets its ground, frame, title and text from the dialog roles and a pill button bar, including dialogs nobody themed by hand. Deleting entries or groups and clearing the offline cache confirm with a red pill.
+- **Every switch is the outlined switch**: a round outline with a solid dot, right when on, left and dim yellow when off, the travel animated. Check boxes that are settings are drawn as that switch; check boxes that choose entries of a list (password generator character sets, search fields) and radio buttons stay selection marks in their own roles.
+- **Action lists in dialogs** (storage type, add attachment, add child database, backup pickers, the directory browser) are full-width pills with an icon coloured by what the row does; value pickers stay plain lists.
+- **Toasts** are a framed panel in the toast roles while the app is in front.
+
+### Menus
+- **Every popup-menu and overflow row is a full-width outlined pill** with its icon inside at the left, coloured by what the row does, and a › when it opens something; rows that delete are red, disabled rows at 38 %; checkable rows are plain with the compact outlined switch; group dividers are a clear 1 dp line; the menu panel has its own ground and frame.
+- Every menu item has an icon and a role (a table keyed by item id; menus built in code say it through their group id).
+- A popup opened low on the screen is shifted up instead of scrolling.
+- The entry-field popup and the recent-file popup are AppCompat popups now. The long-press context menus, which nothing could open any more, are removed.
+
+### The 白い熊 鍵暗号 UI page
+- **A folding accordion.** 23 sections, all folded by default; a tap on a heading folds or unfolds it (› / ⌄), and a section's rows are built when it is first opened.
+- **A chip index** under the Settings pill: one chip per section, each as wide as its content, with the section's icon. A tap opens the section and scrolls to it; a long press drags the chip, the chips reorder live under the finger and the sections follow. Order and fold state are stored with the appearance settings and travel in the export.
+- **Section icons in seven colours by meaning** on every heading and chip; no two neighbouring sections share a colour.
+- **A swatch row for every role**, in the section of its item; the swatch shows the colour in force, and “Default” in the colour picker takes a stored colour away.
+- **Action rows are pills that hug their label**, with their icon inside; every row has an icon sized by its label.
+- **Maintenance**: “Reset section order” and “Reset all colours” (replacing “Reset to signature palette”).
+- Font weights are named in the app's language.
+
+### App language
+- **“App language” is the first section and the first chip.** Its dialog pins 日本語 and English on top as two pills; under them one framed, scrolling box holds “System default” and the other languages, each with its flag, its own name, its country and its tag.
+- **A short list**: Japanese and English, then only the languages translated to four fifths or more of upstream's strings — Catalan, Czech, Danish, German, Greek, Spanish, French, Italian, Dutch, Polish, Portuguese (Portugal), Russian, Slovak, Slovenian, Turkish, Vietnamese, simplified Chinese. Upstream's language setting shows the same list. A language chosen earlier stays in force.
+
+### Japanese
+- The 145 upstream strings that upstream's Japanese translation lacks (passkeys, photo capture, SMB, WebDAV chunking, the 1.13–1.16 change logs, and more) are translated; every string of the theme has its Japanese twin. Default and Japanese key sets are equal (1172 keys).
+
+### Known gaps
+- A row icon on the UI page is centred on its label rather than on the label's first line.
+- Two toasts raised by the business-logic library keep the system look.
+- The plate of a selected list row keeps upstream's green.
+
+---
+
+# The fork up to 1.15-r3+021
+
+The `1.15-r3` line was rebased onto upstream `1.15-r3` (versionCode 251), which brought the #3066 fix —
+background sync no longer loses the keyfile — plus Crowdin translation updates. The fork build counter
+restarts at `+001` on each new upstream line; versionCode `<UPSTREAM_CODE>*10000+N` keeps upgrades
+monotonic across it.
 
 ## Fork identity & packaging
 - App id **`shiroikuma.kagiango`**, launcher label **白い熊 鍵暗号** — installs side-by-side with the official Keepass2Android.
