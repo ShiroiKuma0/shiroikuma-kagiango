@@ -10,14 +10,19 @@ A fork of [keepass2android](https://github.com/PhilippC/keepass2android) with **
 
 Installs **side-by-side** with Keepass2Android (app id `shiroikuma.kagiango`). Built for **arm64-v8a**.
 
-**📥 Latest release: [`1.15-r3+021`](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases)
+**📥 Latest release: [`1.16-r1+001`](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases)
 
 </div>
 
 ---
 
-## 🎨 白い熊 鍵暗号 UI — theme every element
-A dedicated theming page (reachable from Settings, the overflow menu, or a long-press on the settings cog) exposes **per-element color and font slots** for the whole app: unlock screen, entry/group lists, title rows, list icons, buttons/FABs, settings pages, the entry view, and the page itself. An external-font picker renders each font in its own glyphs, and an app-language selector sits on top. Everything seeds to the signature palette — pure `#000000` surfaces, pure `#FFFF00` text, borders, and icons — and re-seeds itself when the palette evolves, without touching your own choices.
+## 🎨 白い熊 鍵暗号 UI — every item its own colour
+A dedicated page (reachable from Settings, the overflow menu, or a long-press on the settings cog) holds **104 colour roles and the fonts** of the whole app — text, buttons, dialogs, switches, menus, lists, fields, bars, the unlock screen, the entry list, the entry view, toasts, and the page itself. The defaults are pure `#000000` and pure `#FFFF00`, written once; a role follows its default until you set it, so changing one foundation colour reaches everything you never touched. Upstream's layouts are not edited: the roles are laid over them at run time.
+
+The page is a **folding accordion with a draggable chip index**: tap a chip to jump to its section, hold and drag it to reorder the page. Every section has an icon in one of seven colours that say what kind of thing it is. “App language” comes first, with a flag picker that lists only the languages the app is really translated into.
+
+## 💊 Pills, outlined switches and menus you can read
+Every button is an **outlined pill** — thick and bold for the main action, thin for the rest, red when it deletes, never filled. Every switch is an outline with a solid dot. Every menu row is a full-width pill with an icon **coloured by what the row does** — green opens and saves, blue edits, orange copies and moves, rose locks and hides, red deletes — and a › when it opens something. Dialogs, action lists and toasts follow the same roles.
 
 ## 🖤💛 Black-yellow across every screen
 Not just a dark theme: the unlock screen, database chooser, group lists, entry view, settings pages, QuickUnlock, dialogs, the status bar, and the launcher icon all follow the black-yellow palette. Where Material 3 refuses runtime coloring (its ActionBar surface tint), screens carry their own toolbars so the title rows obey the theme too.
