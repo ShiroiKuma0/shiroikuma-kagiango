@@ -98,13 +98,24 @@ APK to `~/tmp`, and bumps `N` in the manifest. Prerequisites and the underlying 
 ### Signing
 
 Release signing reads `keystore.properties` (gitignored, repo root) → `~/.android-keystores/shiroikuma-kagiango.jks`
-(alias `kagiango`). `fork-build.sh` sources it and passes `KeyStore=`/`KeyAlias=` to `make`. Recreate it with:
+(alias `kagiango`). `fork-build.sh` sources it and passes `KeyStore=`/`KeyAlias=` to `make`.
+
+**The signing password is never written into a tracked file** — not here, not in a skill, not in a
+script, not in a commit message (白い熊, 2026-11-30, after GitGuardian flagged the literal that used to
+stand in this section; that value was retired the same day and opens nothing). It lives in three
+places, all outside the repository: `keystore.properties`, `~/.android-keystores/shiroikuma-kagiango.pw`
+(mode 600), and the private record `android-keystores.org`, which also holds the backup copy of the
+`.jks`. If `keystore.properties` is lost, rebuild it from the `.pw` file:
 
 ```bash
-keytool -genkeypair -v -keystore ~/.android-keystores/shiroikuma-kagiango.jks -alias kagiango \
-  -keyalg RSA -keysize 2048 -validity 10000 -storepass kagiango123 -keypass kagiango123 \
-  -dname 'CN=Shiroikuma Kagiango, O=Shiroikuma, C=JP'
+pw="$(cat ~/.android-keystores/shiroikuma-kagiango.pw)"
+printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=kagiango\nkeyPassword=%s\n' \
+  "$HOME/.android-keystores/shiroikuma-kagiango.jks" "$pw" "$pw" > keystore.properties
+chmod 600 keystore.properties
 ```
+
+The keystore itself cannot be recreated: a new key would not install over the existing app. Restore
+the `.jks` from the backup instead.
 
 ## What this is (architecture)
 
