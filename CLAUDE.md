@@ -17,9 +17,9 @@ customizations on top of upstream and rebuild as upstream releases new versions.
 ### Git remotes & branches
 
 - `origin` → `git@github.com:ShiroiKuma0/shiroikuma-kagiango` — our fork (push here).
-- `upstream` → `https://github.com/PhilippC/keepass2android.git` — the original (read-only; the push URL is
-  deliberately disabled).
-- **`main`** mirrors upstream's `main`. We do **not** develop on it.
+- `upstream` → `https://github.com/PhilippC/keepass2android.git` — the original (fetch-only; its push
+  address is the dummy `DISABLED`).
+- **`main`** mirrors upstream at its newest release tag (`v<X.Y>-r<N>`). We do **not** develop on it.
 - **`custom`** is our development branch. **All our work lives here.** This is the default working branch.
 
 ### Our customizations (what makes this a fork)
@@ -55,45 +55,29 @@ id to `shiroikuma.kagiango` required two coupled edits beyond the manifest `pack
    The file-chooser provider authorities (`AndroidManifest_nonet.xml`) likewise use the `shiroikuma.kagiango`
    prefix because `FileSelectHelper` derives them from the runtime `PackageName`.
 
-### Versioning & APK naming
+### Sync, commit, release
 
-The fork version lives **directly in `AndroidManifest_nonet.xml`** (there is no `gradle.properties`):
+Sync onto a new upstream release, commit and push, and release are the global skills **up**, **c** and
+**p**; this repository's facts for them are in the sheet `~/.claude/skills/up/repos/shiroikuma-kagiango.md`,
+and the rules they follow in `~/.claude/skills/up/RULES.md`.
 
-- `versionName` = `"<UPSTREAM>+<NNN>"` (currently `1.15-r3+007`). `versionCode` =
-  `<UPSTREAM_CODE> * 10000 + N` (currently `251*10000+7 = 2510007`).
-- `N` is **our** build increment: starts at `1`, bumps `+1` on every build, **resets to `1`** on each new
-  upstream version. **It is zero-padded to three digits in `versionName`** (`+001`, `+014`) — the global
-  after-build rule — so `~/tmp`, `/sdcard/tmp` and the release list all sort in build order.
-  `versionCode` carries the plain unpadded number.
-- Output APK = `~/tmp/shiroikuma-kagiango_<versionName>_arm64-v8a.apk`
-  (e.g. `shiroikuma-kagiango_1.15-r3+008_arm64-v8a.apk`).
-- **Releases published before 2026-09-04 are unpadded** (`1.15-r3+6` and earlier). They are never
-  retagged or renamed; the padding simply starts from the current build.
-- **arm64-v8a only, so the name carries the ABI** — the sister-app convention (白い熊, 2026-09-05).
-  `fork-build.sh` runs `make apk_arm64`, a fork target that is upstream's `apk_split` arm64 line without
-  the other three RIDs (and without that target's rename step, which still points at a `net8.0` output
-  directory this fork does not produce). The universal build spent three quarters of its 54 MB on ABIs
-  the target phone cannot run; the arm64 APK is ~23 MB.
-- **The build refuses to ship the wrong thing:** `fork-build.sh` inspects `lib/` in the finished APK and
-  aborts unless it contains `arm64-v8a` and nothing else. A silent fallback to the universal build would
-  still install and nothing downstream would notice.
-- **Consequence: the APK will not install on a non-arm64 device.** Every current target is arm64; if that
-  ever changes, `make apk` (universal) and `make apk_split` (all four) are both still there.
+### Version
 
-### Building the fork
-
-Use the **build-apk** skill / `./build-scripts/fork-build.sh`. It runs the signed NoNet build, copies the
-APK to `~/tmp`, and bumps `N` in the manifest. Prerequisites and the underlying `make` commands are in
-**Building** below. Rebasing onto a new upstream release is the **upstream-new-version** skill.
-
-### HARD RULES (do not violate)
-
-- **After implementing a change the user asked for, always build it** (via the `build-apk` skill) **without
-  waiting to be asked**, confirm the build succeeds, **then ask** whether to `adb push` the APK.
-- **Never install/push APKs to the phone automatically.** Only after the user confirms, `adb push` the APK
-  to `/sdcard/tmp/` (the user installs it manually). Never `adb install`.
-- **Never commit or push on your own.** Develop and build, let the user test, and **only commit/push when the
-  user explicitly says "Push"**. Push goes to `origin` (`custom`); `main` stays a pure upstream mirror.
+- Upstream's `android:versionCode` / `android:versionName` in `AndroidManifest_nonet.xml` stay exactly as
+  upstream ships them. Our version lives in the tracked `fork.properties`: `BUILD_NUMBER` (the `+NNN`
+  counter, zero-padded to three digits in the name, back to `0` on every new upstream release) and
+  `FORK_VERSION_CODE` (one higher with every build, never reset, never computed).
+- Name `<upstream versionName>+<NNN>`; artefact `~/tmp/shiroikuma-kagiango_<version>_arm64-v8a.apk`.
+  Releases published before 2026-09-04 are unpadded (`1.15-r3+6` and earlier) and stay so.
+- `./build-scripts/fork-build.sh` stamps the version into the manifest for the build only and puts
+  upstream's text back afterwards, generates the fork's entries of the in-app change log
+  (`ChangeLog.cs`) from `CHANGELOG-shiroikuma.md`, refuses to overwrite an existing file in `~/tmp`, and
+  raises both numbers after a successful build.
+- **arm64-v8a only** (白い熊, 2026-09-05): the script runs `make apk_arm64`, a fork target that is
+  upstream's `apk_split` arm64 line without the other three RIDs and without that target's rename step
+  (which still points at a `net8.0` output directory). It aborts unless the finished APK's `lib/` holds
+  `arm64-v8a` and nothing else, and unless `aapt` shows the version it set out to build. The APK does not
+  install on a non-arm64 device; `make apk` (universal) and `make apk_split` are still there.
 
 ### Signing
 
