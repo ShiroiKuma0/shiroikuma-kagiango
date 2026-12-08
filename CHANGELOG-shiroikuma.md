@@ -6,7 +6,7 @@ release newly brings from upstream. Upstream keeps no changelog file; its notes 
 `ChangeLog_<X_Y>` of its strings. The fork's entries of the in-app change log are generated from the
 `### 白い熊 鍵暗号` parts of this file when the app is built (`build-scripts/fork-changelog.py`).
 
-## Unreleased
+## 1.16-r2+002 — 2026-12-08
 
 ### 白い熊 鍵暗号
 - The in-app change log lists every release of the fork again: its fork entries are generated from this changelog when the app is built, so `1.15-r3+021`, `1.16-r1+001` and `1.16-r2+001`, which were missing, now appear, and no release can be left out again.
