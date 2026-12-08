@@ -154,7 +154,10 @@ make apk_split ...          # per-ABI APKs (android-arm, arm64, x86, x64)
 - **Tests:** `cd src/Kp2aAutofillParser.Tests && dotnet test`. This is the main unit-test project (the autofill field parser is deliberately kept portable/testable). CI runs it as a build step.
 - **Formatting:** `dotnet format src/KeePass.sln`. Enforced by a pre-commit hook (`.pre-commit-config.yaml`).
 - **License headers:** every source file must carry a GPLv3 header. A pre-commit hook (`add-license-hook.ps1`, PowerShell) checks this. The project is GPLv3 (`GPLv3.txt`, `license.md`).
-- **Translations:** managed via Crowdin (`crowdin.yml`); do not hand-edit translated string resources.
+- **Translations:** upstream’s translations come from Crowdin (`crowdin.yml`) and reach us through the
+  rebase onto each upstream release. The fork completes and corrects `values-ja` by hand (every string has a
+  full, proper Japanese translation — see the global rule). On a rebase conflict in `values-ja/strings.xml`,
+  keep our Japanese and add upstream’s new keys.
 
 ## Architecture
 
