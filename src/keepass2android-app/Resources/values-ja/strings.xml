@@ -1405,4 +1405,129 @@
   <string name="credential_provider_no_match_open_database">一致するパスキーが見つかりませんでした。別のデータベースを開いてください。</string>
   <string name="passkey_already_registered">このアカウントのパスキーは既に%1$sに保存されています。</string>
   <string name="passkey_app_unverified_continue">続行</string>
+  <!-- Fork: strings upstream has not translated yet. -->
+  <string name="hidden_protected_field">非表示、%1$d 文字</string>
+  <string name="selected">選択済み</string>
+  <string name="DisableSecureDisplayCheck_title">安全な画面かどうかの確認を省く</string>
+  <string name="DisableSecureDisplayCheck_summary">現在の画面が Android によって「安全」とされていなくても、機密情報の表示を許可します。</string>
+  <string name="QuickUnlockBlockedWhenDeviceNotSecure_summary">デバイスが画面ロックで保護されていない場合、QuickUnlock キーの入力を禁止します。これは肩越しののぞき見を防ぎます。危険性を理解している場合にのみ、このオプションを無効にしてください。なお、生体認証による QuickUnlock は引き続き使用できます。</string>
+  <string name="QuickUnlockBlockedWhenDeviceNotSecure_title">デバイスが安全でないときは QuickUnlock を禁止</string>
+  <string name="attach_browse_file">ファイルを選ぶ…</string>
+  <string name="attach_take_photo">写真を撮る…</string>
+  <string name="capture_photo_title">写真を撮る</string>
+  <string name="capture_size_original">元の大きさ</string>
+  <string name="SyncOfflineCacheInBackground_summary">保存または読み込みの際に内部キャッシュを使用し、その後バックグラウンドでリモート ストレージと同期します。</string>
+  <string name="SyncOfflineCacheInBackground_title">バックグラウンドで同期</string>
+  <string name="OneDriveBrokerMode_title">OneDrive のデバイス サインイン (ブローカー)</string>
+  <string name="OneDriveBrokerMode_summary">OneDrive のサインインに、デバイスの Microsoft アカウント管理機能 (ブローカー) を使用するかどうかを設定します。Intune/Entra で管理されている一部の業務用デバイスでは必要です。「自動」ではまずブローカーでのサインインを試み、失敗した場合は通常のサインインに切り替えます。このデバイスで OneDrive のサインインが繰り返し失敗する場合は「使用しない」を選んでください。</string>
+  <string name="donate_oktoberfest_beer">オクトーバーフェストのビール</string>
+  <string name="donate_small_beer">小さなビール</string>
+  <string name="donate_coke">コーラとフライドポテト</string>
+  <string name="donate_product_with_price">%1$s (%2$s)</string>
+  <string name="donate_other_amount">または金額を選ぶ (1 回のみ):</string>
+  <string name="donate_amount_price">%2$s</string>
+  <string name="donate_yearly">毎年</string>
+  <string name="donate_one_time">1 回のみ</string>
+  <string name="donate_product_yearly_with_price">毎年 %1$s (年額 %2$s)</string>
+  <string name="donate_subscription_active">毎年 %1$s: 有効です。ありがとうございます! タップして管理します。</string>
+  <string name="donate_pending">ありがとうございます! お支払いの処理が終わりしだい、寄付が完了します。</string>
+  <string name="donate_billing_unavailable">Google Play 経由の寄付は現在ご利用いただけません: %1$s</string>
+  <string name="donate_failed">寄付を完了できませんでした: %1$s</string>
+  <string name="enter_smb_login_title">Samba のログイン情報を入力:</string>
+  <string name="hint_smb_url">ディレクトリまたはファイルの URL (例: 192.168.1.10/share/folder/)</string>
+  <string name="hint_smb_domain">Samba ユーザーのドメイン</string>
+  <string name="hint_smb_username">Samba ユーザー名</string>
+  <string name="filestoragename_smb">Samba (Windows 共有)</string>
+  <string name="filestoragehelp_gdrive">ご注意: Google は、アプリから Google ドライブへのアクセスを制限するユーザーを増やしています。内蔵の Google ドライブ機能が動作しない場合は、代わりにシステムのファイル選択を使用し、そこで Google ドライブを選んでください。</string>
+  <string name="BackgroundSyncChannel_name">同期処理</string>
+  <string name="BackgroundSyncChannel_desc">バックグラウンドで同期が行われていることを示す通知です。</string>
+  <string name="hint_smb_credentials">個人の Windows パソコンのファイルにアクセスする場合は、ホスト URL としてコンピューター名またはローカル IP アドレスを使用し、ドメインにコンピューター名を、ユーザー名とパスワードに Windows のログイン情報 (多くの場合 Microsoft アカウントと同じ) を入力してください。</string>
+  <string name="webdav_chunked_upload_size_title">WebDav アップロードの分割サイズ</string>
+  <string name="webdav_chunked_upload_enabled_title">WebDav の分割アップロードを有効にする</string>
+  <string name="webdav_chunked_upload_enabled_summary">大きなファイルを 1 回の要求でアップロードできない WebDav サーバー向けです。有効にすると、Keepass2Android は Nextcloud 方式ではなく、標準の WebDav 分割方式を使用します。</string>
+  <string name="webdav_chunked_upload_size_summary">WebDav サーバーへアップロードする際の分割サイズ (バイト単位)。</string>
+  <string name="cleartextTrafficPermitted_title">WebDav で暗号化されていない通信を許可</string>
+  <string name="cleartextTrafficPermitted_summary">HTTP 接続は安全ではありません。ほかの安全対策がある場合にのみ有効にしてください。</string>
+  <string-array name="ChangeLog_1_15">
+    <item>バックグラウンド同期を追加: 読み込みと保存を速くするため、Keepass2Android はデータベースの内部キャッシュを使用するようになりました。その後、リモートのデータベースとの同期を開始します。</item>
+    <item>バックグラウンド同期の動作を設定する項目を追加しました。定期的なバックグラウンド同期を有効にしたり、同期を常に行うか Wi-Fi ネットワークでのみ行うかを選んだりできます。</item>
+  </string-array>
+  <string-array name="ChangeLog_1_14">
+    <item>.net 9 とターゲット SDK バージョン 35 に更新しました。エッジ ツー エッジが標準になったため、Android 15 ではステータス バーが透明になります。</item>
+    <item>UI の細かな改善</item>
+    <item>Google Play のポリシーに従うため、寄付とプラグイン検索のボタンを削除しました</item>
+  </string-array>
+  <string-array name="ChangeLog_1_14_net">
+    <item>WebDav の改善: ディレクトリ一覧の不具合を修正、分割アップロードとトランザクションに対応</item>
+    <item>Samba/Windows ネットワーク共有に対応</item>
+    <item>SFTP でより新しいアルゴリズムに対応するため、JSch を更新</item>
+  </string-array>
+  <string-array name="ChangeLog_1_13">
+    <item>よく使われるパスワードを考慮して、パスワード強度の推定を改善しました。</item>
+    <item>デバイスで画面ロックが有効になっていない場合、(安全上の理由から) パスワードによる QuickUnlock を禁止します。</item>
+    <item>暗号化されていない通信を無効にするよう、ネットワーク セキュリティ構成を更新しました。</item>
+  </string-array>
+  <string name="ChangeLog_tryInAppDonation">新しいアプリ内寄付をお試しください!</string>
+  <string name="kp2a_switch_on_sendgodone">完了したら戻す</string>
+  <string name="kp2a_switch_on_sendgodone_summary">送信/実行/完了を押したときにキーボードを戻します</string>
+  <string name="qr_scanning_error_no_google_play_services">QR コードの読み取りには Google Play 開発者サービスが必要です。デバイスに Google Play 開発者サービスをインストールするか、更新してください。</string>
+  <string name="autoswitch_enabled_but_not_setup">注意: 「アプリ - 設定 - パスワードエントリーへのアクセス - キーボード切り替え - キーボード自動切り替え」が有効になっていますが、正しく設定されていないようです。</string>
+  <string name="switch_keyboard_for_totp_enabled">注意: 「アプリ - パスワードエントリーへのアクセス - 自動入力サービス - TOTP エントリーの自動入力」が有効になっています。そのため、TOTP のあるエントリーを開くとこのウィンドウが表示されることがあります。</string>
+  <string name="switch_keyboard_inside_kp2a_enabled">注意: 「アプリ - セキュリティ - Keepass2Android の内蔵キーボードを使用」が有効になっています。そのため、アプリを開いたときやエントリーを編集するときにこのウィンドウが表示されることがあります。</string>
+  <string name="switch_keyboard_on_search_enabled">注意: 「アプリ - セキュリティ - パスワードエントリーへのアクセス - キーボード切り替え - キーボード切り替え」が有効になっています。そのため、ブラウザーからエントリーを検索するとこのウィンドウが表示されることがあります。</string>
+  <string name="user_interaction_required">ユーザーの操作が必要です。アプリを開いてください。</string>
+  <string name="failed_to_access_database">データベースは現在使用中のため、アクセスできません。</string>
+  <string name="configure_ssids">SSID を設定</string>
+  <string name="add_current_ssid">現在の SSID を追加</string>
+  <string name="enter_ssid_hint">SSID を入力</string>
+  <string name="add_ssid">ほかの SSID を追加</string>
+  <string name="no_ssids">SSID が追加されていません。自動バックグラウンド同期は、どの Wi-Fi でも行われます。</string>
+  <string name="ssid_empty_or_exists">SSID が空か、すでに一覧にあります</string>
+  <string name="location_permission_required">現在の SSID を読み取るには位置情報の権限が必要です</string>
+  <string name="permission_granted">位置情報の権限が許可されました</string>
+  <string name="permission_denied">権限が拒否されました。現在の SSID を読み取れません。Android の設定で権限を有効にしてください。</string>
+  <string name="remove_ssid_title">SSID を削除</string>
+  <string name="ssid_explanation">SSID の一覧を定義します。そのいずれかに接続しているときに、自動バックグラウンド同期が行われます。</string>
+  <string name="remove_ssid_message">この SSID を削除してもよろしいですか?</string>
+  <string name="permission_needed">権限が必要です</string>
+  <string name="permission_location_rationale">現在の Wi-Fi の SSID を読み取るには位置情報の権限が必要です。バックグラウンド同期を特定の SSID に限定する場合に必要です。</string>
+  <string name="BackgroundSyncWifiSsids_title">Wi-Fi の SSID に基づくバックグラウンド同期</string>
+  <string name="BackgroundSyncWifiOnly_title">Wi-Fi のみでバックグラウンド同期</string>
+  <string name="BackgroundSyncWifiOnly_summary">選択すると、Wi-Fi に接続している間だけバックグラウンド同期を開始します。</string>
+  <string name="pref_enable_periodic_background_sync_title">定期的なバックグラウンド同期</string>
+  <string name="pref_enable_periodic_background_sync_summary">有効にすると、ロック解除済みのデータベースを定期的に同期します。上のネットワーク接続の設定に従います。</string>
+  <string name="pref_periodic_background_sync_interval_title">定期的なバックグラウンド同期の間隔</string>
+  <string name="pref_periodic_background_sync_interval_summary">バックグラウンド同期の間隔を分単位で設定します。</string>
+  <string name="passkey_unknown_username">不明</string>
+  <string name="open_app_name">%1$s を開く</string>
+  <string name="manage_credentials">認証情報を管理</string>
+  <string name="pref_passkeys_screen_summary">同期、本人確認、信頼するブラウザー</string>
+  <string name="pref_passkeys_backup_category_title">同期とバックアップ</string>
+  <string name="pref_passkeys_uv_category_title">本人確認</string>
+  <string name="passkeys_uv_setting_change_subtitle">この設定を変更するには本人確認を行ってください。</string>
+  <string name="passkeys_backup_eligibility_title">パスキーの同期を許可</string>
+  <string name="passkeys_backup_eligibility_summary">データベースの同期などによって、パスキーがほかのデバイスにコピーされる可能性があることをウェブサイトに伝えます。そのようなパスキーを別扱いするウェブサイトもあります。</string>
+  <string name="passkeys_backup_state_title">パスキーを同期済みとして伝える</string>
+  <string name="passkeys_backup_state_summary">パスキーがバックアップされているか、ほかのデバイスに同期されていることをウェブサイトに伝えます。データベースを同期またはバックアップしている場合に有効にしてください。</string>
+  <string name="passkeys_force_user_verification_when_preferred_title">「推奨」の場合も本人確認を必須にする</string>
+  <string name="passkeys_force_user_verification_when_preferred_summary">サイトが本人確認を「推奨」として求めた場合でも、パスキーを使用する前に生体認証またはデバイスのロック解除を必須にします。</string>
+  <string name="passkeys_force_uv_not_available">このオプションには、このデバイスの画面ロック (PIN、パターンまたはパスワード) か、強度の高い生体認証が必要です。それがないと、パスキーを使用できなくなります。先に画面ロックを設定してください。</string>
+  <string name="passkey_user_verification_required_title">本人確認が必要です</string>
+  <string name="passkeys_enable_provider_title">パスキーのプロバイダーとして使用</string>
+  <string name="passkeys_enable_provider_summary">Android のパスワードとパスキーの設定を開きます。そこで Keepass2Android を有効にできます。</string>
+  <string name="passkeys_provider_enabled_summary">Keepass2Android はパスワードとパスキーに対して有効になっています。タップすると Android の設定を開きます。</string>
+  <string name="passkeys_provider_not_enabled_summary">有効になっていません。タップして Android のパスワードとパスキーの設定を開き、優先サービスとして Keepass2Android を選んでください。すでに選ばれている場合は、いったん「なし」を選んでから、もう一度 Keepass2Android を選んでください。</string>
+  <string name="passkey_provider_hint">Keepass2Android はパスキーに対応しましたが、まだパスキーのプロバイダーとして有効になっていません。Android の設定を開き、優先サービスとして Keepass2Android を選んでください。すでに選ばれている場合は、いったん「なし」を選んでから、もう一度 Keepass2Android を選んでください。</string>
+  <string name="chrome_autofill_hint_title">Chrome で Keepass2Android を使用</string>
+  <string name="chrome_autofill_hint">Chrome は Google パスワード マネージャーでパスワードを入力する設定になっています。Chrome で Keepass2Android を使用するには、Chrome の設定を開き、「別のサービスで自動入力」を選んでください。</string>
+  <string name="chrome_autofill_open_settings">Chrome の設定を開く</string>
+  <string name="passkeys_privileged_apps_summary">内蔵の既知のブラウザー一覧に加えて、ウェブサイトのパスキーを使用できるブラウザーです。信頼できるブラウザーだけを選んでください。信頼されたブラウザーは、どのウェブサイトに対してもパスキーを使用できます。</string>
+  <string name="passkeys_privileged_apps_none">内蔵の一覧にまだ含まれていないブラウザーはインストールされていません。</string>
+  <string name="passkeys_privileged_apps_not_installed">%1$s (未インストール)</string>
+  <string name="passkey_unknown_browser_message">%1$s (%2$s) がウェブサイトのパスキーを使用しようとしていますが、既知のブラウザーの一覧にありません。\n\n正規のものであると確信できる場合にのみ、このブラウザーを信頼してください。信頼されたブラウザーは、どのウェブサイトに対してもパスキーを使用できます。\n\n署名証明書 (SHA-256):\n%3$s</string>
+  <string name="passkey_group_not_searchable">パスキーは、検索が無効になっているグループ「%1$s」に保存されました。別のグループに移動するまで、%2$s はサインインの候補として表示しません。</string>
+  <string name="credential_provider_entry_not_found">エントリーが見つかりませんでした。そのエントリーを含むデータベースのロックを解除して、もう一度お試しください。</string>
+  <string name="passkey_app_not_linked">%1$s は %2$s のパスキーを使用できません。ウェブサイトが、このアプリを自身のアプリとして挙げていません。</string>
+  <string name="passkey_app_unverified_title">アプリを確認できませんでした</string>
+  <string name="passkey_app_unverified_message">ウェブサイトのアプリ一覧を読み込めなかったため、%1$s (%2$s) が %3$s のパスキーを使用できるかどうかを Keepass2Android は確認できませんでした。\n\nこのアプリを信頼する場合にのみ続行してください。次回、あらためて確認されます。</string>
 </resources>

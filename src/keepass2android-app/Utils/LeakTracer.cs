@@ -30,9 +30,13 @@ namespace keepass2android
     /// memory after they were destroyed, and what holds them. EMUI hides the app's own logcat lines and
     /// refuses a heap dump of a release build, so this keeps a weak reference to every activity and, a
     /// few seconds after one is destroyed, forces a full managed + Java collection. A destroyed activity
-    /// that survives is reported once with the chain of fields leading to it, found by walking the
-    /// managed object graph from every static field and from the live activities. A leak with no such
-    /// chain is held from the Java side (or by a C# callback that Java holds).
+    /// that survives is reported once with every route of fields leading to it, found by walking the
+    /// managed object graph from four kinds of root: the app's static fields, the runtime's timers and
+    /// queued work, the live activities, and every C# object Android itself keeps alive (a listener, a
+    /// receiver, a runnable — these are what holds a screen when no static field does). A leak with no
+    /// route at all is held by a plain Java reference. The trace also records what the app did (screens
+    /// created and destroyed, lock, database closed, memory trimmed) and when a leaked screen was freed
+    /// again, because what frees it points at what held it.
     /// Writes &lt;external-files&gt;/diag/kagiango-leaks_&lt;yyyy-MM-dd&gt;.txt.
     /// </summary>
     public class LeakTracer : Java.Lang.Object, Application.IActivityLifecycleCallbacks
@@ -42,7 +46,11 @@ namespace keepass2android
         private const long CheckDelayMs = 5000;
         private const long MaxDayBytes = 8 * 1024 * 1024;
         private const int MaxNodes = 600_000;
+        private const int MaxEdges = 3_000_000;
+        private const int MaxParentsPerNode = 64;
+        private const int MaxRoutesPerScreen = 25;
         private const long MaxWalkMs = 4000;
+        private const long PollMs = 30_000;
 
         private class Tracked
         {
@@ -60,6 +68,9 @@ namespace keepass2android
         private readonly List<Tracked> _tracked = new List<Tracked>();
         private int _serial;
         private bool _checkPending;
+        private bool _pollPending;
+        private int _started;
+        private DateTime _lastLook = DateTime.Now;
 
         private LeakTracer(Application app)
         {
@@ -95,6 +106,23 @@ namespace keepass2android
                 }
                 catch (Exception) { }
                 _instance?.Write("diag leaks on, " + version);
+            }
+        }
+
+        /// <summary>Records something the app did, so that a later "freed" line can be set against it.</summary>
+        public static void Note(string what)
+        {
+            var i = _instance;
+            if (i == null)
+                return;
+            try
+            {
+                if (IsEnabled(i._app))
+                    i.Write("event: " + what);
+            }
+            catch (Exception)
+            {
+                // diagnostics must never break the app
             }
         }
 
@@ -142,6 +170,7 @@ namespace keepass2android
                 Name = activity.GetType().Name + "#" + (++_serial),
                 Created = DateTime.Now
             });
+            Note("created " + _tracked[_tracked.Count - 1].Name);
         }
 
         public void OnActivityDestroyed(Activity activity)
@@ -151,6 +180,7 @@ namespace keepass2android
                 if (t.Destroyed == null && t.Ref.TryGetTarget(out var a) && ReferenceEquals(a, activity))
                 {
                     t.Destroyed = DateTime.Now;
+                    Note("destroyed " + t.Name + (activity.IsFinishing ? "" : " (not finishing)"));
                     break;
                 }
             }
@@ -174,7 +204,7 @@ namespace keepass2android
                 }
                 GC.Collect();
 
-                _tracked.RemoveAll(t => !t.Ref.TryGetTarget(out _));
+                ReportFreed("at a forced collection");
                 var now = DateTime.Now;
                 var leaked = _tracked
                     .Where(t => t.Destroyed != null && (now - t.Destroyed.Value).TotalMilliseconds >= CheckDelayMs - 500)
@@ -202,6 +232,55 @@ namespace keepass2android
             {
                 Kp2aLog.Log("LeakTracer: check failed: " + e);
             }
+            SchedulePoll();
+        }
+
+        /// <summary>
+        /// Drops the screens that are gone and says so for those that had been reported as leaked. The
+        /// poll below calls it without forcing a collection, so the time is the moment the runtime let
+        /// go by itself, to within half a minute.
+        /// </summary>
+        private void ReportFreed(string how)
+        {
+            var now = DateTime.Now;
+            var gone = _tracked.Where(t => !t.Ref.TryGetTarget(out _)).ToList();
+            if (gone.Count > 0)
+            {
+                _tracked.RemoveAll(t => gone.Contains(t));
+                var leaked = gone.Where(t => t.Reported && t.Destroyed != null).ToList();
+                if (leaked.Count > 0)
+                    Write("freed " + leaked.Count + " " + how + ", between " + _lastLook.ToString("HH:mm:ss") +
+                          " and " + now.ToString("HH:mm:ss") + " [" + string.Join(", ", leaked.Select(t =>
+                              t.Name + " held " + Span(now - t.Destroyed.Value))) + "]");
+            }
+            _lastLook = now;
+        }
+
+        private static string Span(TimeSpan t) =>
+            t.TotalHours >= 1 ? ((int)t.TotalHours) + "h" + t.Minutes.ToString("00") + "m"
+                              : t.Minutes + "m" + t.Seconds.ToString("00") + "s";
+
+        private void SchedulePoll()
+        {
+            if (_pollPending || !_tracked.Any(t => t.Destroyed != null))
+                return;
+            _pollPending = true;
+            _handler.PostDelayed(Poll, PollMs);
+        }
+
+        private void Poll()
+        {
+            _pollPending = false;
+            try
+            {
+                if (IsEnabled(_app))
+                    ReportFreed("by itself");
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("LeakTracer: poll failed: " + e);
+            }
+            SchedulePoll();
         }
 
         // ---- holder search ----------------------------------------------------------------------
@@ -246,28 +325,91 @@ namespace keepass2android
             return ns.StartsWith("KeePassLib") || o is System.Threading.Thread || o is Type;
         }
 
+        // Roots in the order a reader wants them: a static field or a runtime queue is a holder for
+        // certain; an Android-held callback is one only if Android still holds it; a view listener is
+        // nearly always the screen's own and is listed last.
+        private const int RankStatic = 0, RankRuntime = 1, RankLive = 2, RankLeaked = 3, RankPeer = 4, RankViewPeer = 5;
+
+        private static readonly string[] RuntimeRootTypes =
+        {
+            "System.Threading.TimerQueue", "System.Threading.ThreadPool", "System.Threading.ThreadPoolWorkQueue",
+            "System.Threading.Tasks.TaskScheduler", "System.Threading.SynchronizationContext",
+        };
+
+        private static readonly string[] AndroidRootTypes =
+        {
+            "Java.Lang.Thread+RunnableImplementor", "Android.App.SyncContext",
+        };
+
         private IEnumerable<string> FindHolders(List<Tracked> targets)
         {
-            var targetNames = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+            var cmp = ReferenceEqualityComparer.Instance;
+            var targetNames = new Dictionary<object, string>(cmp);
             foreach (var t in targets)
                 if (t.Ref.TryGetTarget(out var a))
                     targetNames[a] = t.Name;
 
-            var seen = new Dictionary<object, Edge>(ReferenceEqualityComparer.Instance);
+            var rootLabel = new Dictionary<object, string>(cmp);
+            var rootRank = new Dictionary<object, int>(cmp);
+            var seen = new HashSet<object>(cmp);
             var queue = new Queue<object>();
-            var found = new Dictionary<object, bool>(ReferenceEqualityComparer.Instance);
+            // every edge, turned round: child -> the objects with a field pointing at it
+            var parents = new Dictionary<object, List<Edge>>(cmp);
+            int edges = 0;
             var sw = Stopwatch.StartNew();
 
-            void Enqueue(object child, object parent, string name)
+            void AddRoot(object o, string label, int rank)
             {
-                if (child == null || seen.ContainsKey(child) || IsLeaf(child.GetType()))
+                if (o == null || IsLeaf(o.GetType()) || targetNames.ContainsKey(o))
                     return;
-                seen[child] = new Edge { Parent = parent, Name = name };
-                queue.Enqueue(child);
+                if (!rootLabel.ContainsKey(o))
+                {
+                    rootLabel[o] = label;
+                    rootRank[o] = rank;
+                }
+                if (seen.Add(o))
+                    queue.Enqueue(o);
+            }
+
+            void Link(object child, object parent, string name)
+            {
+                if (child == null || IsLeaf(child.GetType()))
+                    return;
+                if (edges < MaxEdges)
+                {
+                    if (!parents.TryGetValue(child, out var list))
+                        parents[child] = list = new List<Edge>(1);
+                    if (list.Count < MaxParentsPerNode || targetNames.ContainsKey(child))
+                    {
+                        list.Add(new Edge { Parent = parent, Name = name });
+                        edges++;
+                    }
+                }
+                if (seen.Add(child))
+                    queue.Enqueue(child);
+            }
+
+            void AddStatics(Type type, string prefix, int rank)
+            {
+                if (type == null || type.ContainsGenericParameters)
+                    return;
+                FieldInfo[] statics;
+                try
+                {
+                    statics = type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic |
+                                             BindingFlags.DeclaredOnly);
+                }
+                catch (Exception) { return; }
+                foreach (var fi in statics)
+                {
+                    if (fi.IsLiteral || IsLeaf(fi.FieldType))
+                        continue;
+                    try { AddRoot(fi.GetValue(null), prefix + type.Name + "." + fi.Name, rank); }
+                    catch (Exception) { }
+                }
             }
 
             // roots 1: every static field of the app's own assemblies
-            var roots = new object();
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
                 string an = asm.GetName().Name ?? "";
@@ -278,29 +420,57 @@ namespace keepass2android
                 try { types = asm.GetTypes(); }
                 catch (ReflectionTypeLoadException e) { types = e.Types.Where(x => x != null).ToArray(); }
                 foreach (var type in types)
+                    AddStatics(type, "static ", RankStatic);
+            }
+            // roots 2: the runtime's timers and queued work, and Android's posted runnables. Only these
+            // named types: reading every static field of the runtime would run thousands of initialisers.
+            foreach (string name in RuntimeRootTypes)
+            {
+                try { AddStatics(typeof(object).Assembly.GetType(name, false), "runtime ", RankRuntime); }
+                catch (Exception) { }
+            }
+            foreach (string name in AndroidRootTypes)
+            {
+                try { AddStatics(typeof(Java.Lang.Object).Assembly.GetType(name, false), "runtime ", RankRuntime); }
+                catch (Exception) { }
+            }
+            // roots 3: the activities that are still alive, and the leaked ones already reported
+            foreach (var t in _tracked)
+            {
+                if (!t.Ref.TryGetTarget(out var a))
+                    continue;
+                if (t.Destroyed == null)
+                    AddRoot(a, "live " + t.Name, RankLive);
+                else
+                    AddRoot(a, "leaked " + t.Name, RankLeaked);
+            }
+            // roots 4: every C# object that has a Java side. Android keeps such an object alive for as
+            // long as it holds the Java side — a registered receiver, a posted runnable, a listener.
+            int peerCount = 0;
+            try
+            {
+                foreach (var info in Java.Interop.JniEnvironment.Runtime.ValueManager.GetSurfacedPeers())
                 {
-                    if (type.ContainsGenericParameters)
+                    if (info.SurfacedPeer == null || !info.SurfacedPeer.TryGetTarget(out var peer) || peer == null)
                         continue;
-                    FieldInfo[] statics;
-                    try
-                    {
-                        statics = type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic |
-                                                 BindingFlags.DeclaredOnly);
-                    }
-                    catch (Exception) { continue; }
-                    foreach (var fi in statics)
-                    {
-                        if (fi.IsLiteral || IsLeaf(fi.FieldType))
-                            continue;
-                        try { Enqueue(fi.GetValue(null), roots, "static " + type.Name + "." + fi.Name); }
-                        catch (Exception) { }
-                    }
+                    if (ReferenceEquals(peer, this))
+                        continue;
+                    peerCount++;
+                    string ns = peer.GetType().Namespace ?? "";
+                    bool viewish = peer is Android.Views.View || ns == "Android.Views" || ns == "Android.Widget" ||
+                                   ns.StartsWith("AndroidX.", StringComparison.Ordinal) ||
+                                   ns.StartsWith("Google.Android.Material", StringComparison.Ordinal);
+                    AddRoot(peer, "java-held " + ShortType(peer), viewish ? RankViewPeer : RankPeer);
                 }
             }
-            // roots 2: the activities that are still alive
-            foreach (var t in _tracked.Where(x => x.Destroyed == null))
-                if (t.Ref.TryGetTarget(out var a))
-                    Enqueue(a, roots, "live " + t.Name);
+            catch (Exception e)
+            {
+                Kp2aLog.Log("LeakTracer: peers failed: " + e);
+            }
+            // the leaked screens themselves are walked too, so that a route through one shows
+            foreach (object target in targetNames.Keys)
+                if (seen.Add(target))
+                    queue.Enqueue(target);
 
             int nodes = 0;
             bool truncated = false;
@@ -312,13 +482,6 @@ namespace keepass2android
                     break;
                 }
                 object o = queue.Dequeue();
-                if (targetNames.ContainsKey(o))
-                {
-                    found[o] = true;
-                    if (found.Count == targetNames.Count)
-                        break;
-                    // keep walking through it: a screen held only by another leaked screen shows that chain
-                }
                 if (SkipDescending(o))
                     continue;
                 try
@@ -329,7 +492,7 @@ namespace keepass2android
                         foreach (object el in arr)
                         {
                             if (el != null)
-                                Enqueue(el, o, "[" + i + "]");
+                                Link(el, o, "[" + i + "]");
                             if (++i > 50_000) break;
                         }
                         continue;
@@ -339,7 +502,7 @@ namespace keepass2android
                         object v;
                         try { v = fi.GetValue(o); }
                         catch (Exception) { continue; }
-                        Enqueue(v, o, fi.Name);
+                        Link(v, o, fi.Name);
                     }
                 }
                 catch (Exception) { }
@@ -348,25 +511,66 @@ namespace keepass2android
             var lines = new List<string>();
             foreach (var kv in targetNames)
             {
-                if (!found.ContainsKey(kv.Key))
+                // backwards from the screen to every root that reaches it; a root ends its route
+                var toward = new Dictionary<object, Edge>(cmp);
+                var visited = new HashSet<object>(cmp) { kv.Key };
+                var back = new Queue<object>();
+                back.Enqueue(kv.Key);
+                var hit = new List<object>();
+                while (back.Count > 0 && visited.Count < MaxNodes)
                 {
-                    lines.Add(kv.Value + ": no managed path" + (truncated ? " (search truncated)" : "")
-                              + " — held from the Java side or by a C# callback Java holds");
+                    object n = back.Dequeue();
+                    if (!ReferenceEquals(n, kv.Key) && rootLabel.ContainsKey(n))
+                    {
+                        hit.Add(n);
+                        continue;
+                    }
+                    if (!parents.TryGetValue(n, out var ps))
+                        continue;
+                    foreach (var e in ps)
+                    {
+                        if (!visited.Add(e.Parent))
+                            continue;
+                        toward[e.Parent] = new Edge { Parent = n, Name = e.Name };
+                        back.Enqueue(e.Parent);
+                    }
+                }
+
+                if (hit.Count == 0)
+                {
+                    lines.Add(kv.Value + ": no managed route" + (truncated ? " (search truncated)" : "")
+                              + " — held by a plain Java reference, or from a thread's stack");
                     continue;
                 }
-                var chain = new List<string>();
-                object cur = kv.Key;
-                while (seen.TryGetValue(cur, out var edge) && edge.Parent != roots)
+
+                // one line per distinct route, the same route through several objects counted once
+                var routes = new Dictionary<string, int[]>();   // text -> { rank, count }
+                foreach (object root in hit)
                 {
-                    chain.Add("." + edge.Name + " (" + ShortType(edge.Parent) + ")");
-                    cur = edge.Parent;
-                    if (chain.Count > 40) break;
+                    var steps = new List<string>();
+                    object cur = root;
+                    while (!ReferenceEquals(cur, kv.Key) && toward.TryGetValue(cur, out var e) && steps.Count < 40)
+                    {
+                        steps.Add("." + e.Name + (ReferenceEquals(e.Parent, kv.Key) ? "" : " → " + ShortType(e.Parent)));
+                        cur = e.Parent;
+                    }
+                    string text = rootLabel[root] + " " + string.Join(" ", steps);
+                    if (routes.TryGetValue(text, out var rc))
+                        rc[1]++;
+                    else
+                        routes[text] = new[] { rootRank[root], 1 };
                 }
-                string rootName = seen.TryGetValue(cur, out var re) ? re.Name : "?";
-                chain.Reverse();
-                lines.Add(kv.Value + " held by: " + rootName + " (" + ShortType(cur) + ") " + string.Join(" ", chain));
+                var ordered = routes.OrderBy(r => r.Value[0]).ThenByDescending(r => r.Value[1]).ToList();
+                lines.Add(kv.Value + " reached by " + ordered.Count + " route(s):");
+                foreach (var r in ordered.Take(MaxRoutesPerScreen))
+                    lines.Add("    " + (r.Value[1] > 1 ? r.Value[1] + "x " : "") + r.Key);
+                if (ordered.Count > MaxRoutesPerScreen)
+                    lines.Add("    … and " + (ordered.Count - MaxRoutesPerScreen) + " more, all " +
+                              (ordered.Skip(MaxRoutesPerScreen).All(r => r.Value[0] == RankViewPeer)
+                                  ? "view listeners" : "lower in this order"));
             }
-            lines.Add("search: " + nodes + " objects, " + sw.ElapsedMilliseconds + " ms" + (truncated ? ", truncated" : ""));
+            lines.Add("search: " + nodes + " objects, " + edges + " references, " + peerCount + " java-held, " +
+                      sw.ElapsedMilliseconds + " ms" + (truncated ? ", truncated" : ""));
             return lines;
         }
 
@@ -376,6 +580,13 @@ namespace keepass2android
             Type t = o.GetType();
             string n = t.Name;
             if (t.DeclaringType != null) n = t.DeclaringType.Name + "+" + n;
+            try
+            {
+                // a callback is named by the method it calls
+                if (o is Delegate d && d.Method != null)
+                    n += "(" + (d.Method.DeclaringType?.Name ?? "?") + "." + d.Method.Name + ")";
+            }
+            catch (Exception) { }
             return n;
         }
 
@@ -405,7 +616,16 @@ namespace keepass2android
         public void OnActivityPaused(Activity activity) { }
         public void OnActivityResumed(Activity activity) { }
         public void OnActivitySaveInstanceState(Activity activity, Bundle outState) { }
-        public void OnActivityStarted(Activity activity) { }
-        public void OnActivityStopped(Activity activity) { }
+        public void OnActivityStarted(Activity activity)
+        {
+            if (_started++ == 0)
+                Note("foreground");
+        }
+        public void OnActivityStopped(Activity activity)
+        {
+            _started = Math.Max(0, _started - 1);
+            if (_started == 0)
+                Note("background");
+        }
     }
 }

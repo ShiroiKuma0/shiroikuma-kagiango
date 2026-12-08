@@ -155,6 +155,9 @@ namespace keepass2android
     public void Lock(bool allowQuickUnlock = true, bool lockWasTriggeredByTimeout = false)
     {
       _lastUserVerificationElapsedMs = null;
+      // Fork: the leak trace sets a "freed" line against what the app did just before.
+      LeakTracer.Note("lock, quick unlock " + (allowQuickUnlock ? "allowed" : "not allowed") +
+                      (lockWasTriggeredByTimeout ? ", by timeout" : "") + ", open databases " + OpenDatabases.Count());
       if (OpenDatabases.Any())
       {
         if (QuickUnlockEnabled && allowQuickUnlock &&
@@ -374,6 +377,7 @@ namespace keepass2android
     internal void UnlockDatabase()
     {
       QuickLocked = false;
+      LeakTracer.Note("unlock");
 
       TimeoutHelper.ResumingApp();
 
@@ -1848,6 +1852,19 @@ namespace keepass2android
       }
     }
 
+
+    // Fork: the leak trace records when Android asks the app to give memory back.
+    public override void OnTrimMemory(TrimMemory level)
+    {
+      base.OnTrimMemory(level);
+      LeakTracer.Note("trim memory " + level);
+    }
+
+    public override void OnLowMemory()
+    {
+      base.OnLowMemory();
+      LeakTracer.Note("low memory");
+    }
 
     public override void OnTerminate()
     {
