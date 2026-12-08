@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 #
-# fork-build.sh — build the signed NoNet APK for the 白い熊 鍵暗号 fork, copy it to ~/tmp,
-# and bump the fork build number. This is the keepass2android (Makefile/Xamarin) analog of the
-# Fossify siblings' `./gradlew buildFoss` task.
+# fork-build.sh — build the signed NoNet APK of the 白い熊 鍵暗号 fork, copy it to ~/tmp, and raise
+# the fork's build counter and version code.
 #
-# Single source of truth for the fork version is AndroidManifest_nonet.xml:
-#   android:versionName="<UPSTREAM>+<NNN>"   e.g. 1.15-r3+007   (N zero-padded to three digits)
-#   android:versionCode="<UPSTREAM_CODE * 10000 + N>"   e.g. 251*10000+7 = 2510007  (N unpadded)
-# The build is arm64-v8a ONLY (make apk_arm64), so the artefact is named
-#   shiroikuma-kagiango_<versionName>_arm64-v8a.apk — the sister-app convention.
-# The script builds the CURRENT value, then bumps N by 1 for the next build (like buildFoss).
+# Version (the global fork rules, ~/.claude/skills/up/RULES.md, section 3):
+#   - upstream's literals in AndroidManifest_nonet.xml are left as upstream ships them;
+#   - our version lives in the tracked fork.properties: BUILD_NUMBER (the +NNN counter, reset to 0 by
+#     "up" on every new upstream release) and FORK_VERSION_CODE (one higher with every build, never reset);
+#   - this script stamps "<upstream versionName>+<NNN>" and FORK_VERSION_CODE into the manifest for the
+#     build only and puts upstream's text back afterwards, so a rebase never conflicts on them.
+# Before building it generates the fork's entries of the in-app change log (ChangeLog.cs) from
+# CHANGELOG-shiroikuma.md, with the "Unreleased" section labelled as the version being built.
+# The build is arm64-v8a only (make apk_arm64); the artefact is
+#   ~/tmp/shiroikuma-kagiango_<version>_arm64-v8a.apk
+# and an existing file of that name is never overwritten.
 #
 # Prerequisites (the Makefile also enforces the env vars):
 #   - dotnet (with the android workload), nuget, a JDK (17+), and the Android SDK + NDK.
-#   - ANDROID_SDK_ROOT, ANDROID_HOME, ANDROID_NDK_ROOT exported.
+#   - ANDROID_SDK_ROOT, ANDROID_HOME, ANDROID_NDK_ROOT exported (build-env.sh, gitignored).
 #   - keystore.properties present at the repo root (gitignored) for release signing.
 #
 # Usage:  ./build-scripts/fork-build.sh
@@ -29,6 +33,7 @@ if [[ -f build-env.sh ]]; then
 fi
 
 MANIFEST="src/keepass2android-app/Manifests/AndroidManifest_nonet.xml"
+FORK_PROPS="fork.properties"
 FLAVOR="NoNet"
 # Single-ABI build: arm64-v8a only. A RID-specific publish lands under its own <rid>/publish dir.
 RID="android-arm64"
@@ -37,22 +42,49 @@ PUBLISH_DIR="src/keepass2android-app/bin/Release/net9.0-android/${RID}/publish"
 APK_PREFIX="shiroikuma-kagiango"
 TMP_DIR="${HOME}/tmp"
 
-# --- read current fork version straight from the manifest -----------------------------------------
-vcode="$(grep -oE 'android:versionCode="[0-9]+"' "$MANIFEST" | head -1 | grep -oE '[0-9]+')"
-vname="$(grep -oE 'android:versionName="[^"]+"' "$MANIFEST" | head -1 | sed -E 's/.*="([^"]+)"/\1/')"
-if [[ -z "$vcode" || -z "$vname" ]]; then
-  echo "ERROR: could not read versionCode/versionName from $MANIFEST" >&2
+# --- the version: upstream's name from the manifest, our counter and code from fork.properties ------
+up_name="$(grep -oE 'android:versionName="[^"]+"' "$MANIFEST" | head -1 | sed -E 's/.*="([^"]+)"/\1/')"
+if [[ -z "$up_name" || "$up_name" == *+* ]]; then
+  echo "ERROR: $MANIFEST should carry upstream's own versionName, found '${up_name}'." >&2
   exit 1
 fi
-base_name="${vname%+*}"     # 1.15-r3+007 -> 1.15-r3
-build_n="${vname##*+}"      # 1.15-r3+007 -> 007
-# 10# forces base 10. Bash reads a leading-zero literal as OCTAL, so without this the padded
-# counter would abort the build with "value too great for base" on +008 and +009 — a failure that
-# waits two builds after the padding lands and then looks like it came from nowhere.
+build_n="$(grep -E '^BUILD_NUMBER=' "$FORK_PROPS" | cut -d= -f2 | tr -d '[:space:]')"
+vcode="$(grep -E '^FORK_VERSION_CODE=' "$FORK_PROPS" | cut -d= -f2 | tr -d '[:space:]')"
+if [[ ! "$build_n" =~ ^[0-9]+$ || ! "$vcode" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: $FORK_PROPS must define BUILD_NUMBER and FORK_VERSION_CODE as plain numbers." >&2
+  exit 1
+fi
+# 10# forces base 10: bash reads a leading-zero literal as OCTAL ("value too great for base" on 008).
 build_n=$(( 10#$build_n ))
-base_code=$(( vcode / 10000 ))
+vname="${up_name}+$(printf '%03d' "${build_n}")"
+
+mkdir -p "${TMP_DIR}"
+out="${TMP_DIR}/${APK_PREFIX}_${vname}_${ABI}.apk"
+if [[ -e "$out" ]]; then
+  echo "ERROR: ${out} already exists. A build never overwrites an older artefact —" >&2
+  echo "       raise BUILD_NUMBER and FORK_VERSION_CODE in ${FORK_PROPS} instead." >&2
+  exit 1
+fi
 
 echo ">>> building ${APK_PREFIX}_${vname}_${ABI}  (versionCode ${vcode}, flavor ${FLAVOR}, ${RID})"
+
+# --- the in-app change log: the fork's entries come from CHANGELOG-shiroikuma.md --------------------
+python3 build-scripts/fork-changelog.py "${vname}"
+
+# --- stamp our version into the manifest for this build; put upstream's text back on any exit -------
+# Written in place (cat >), not replaced: make's manifestlink hardlinks this file to AndroidManifest.xml.
+manifest_saved="$(mktemp)"
+cp "$MANIFEST" "$manifest_saved"
+restore_manifest() {
+  if [[ -f "$manifest_saved" ]]; then
+    cat "$manifest_saved" > "$MANIFEST"
+    rm -f "$manifest_saved"
+  fi
+}
+trap restore_manifest EXIT
+trap 'exit 130' INT TERM
+sed -E "0,/android:versionCode=\"[0-9]+\"/s//android:versionCode=\"${vcode}\"/; 0,/android:versionName=\"[^\"]+\"/s//android:versionName=\"${vname}\"/" \
+  "$manifest_saved" > "$MANIFEST"
 
 # --- signing (release) ----------------------------------------------------------------------------
 MAKE_SIGN_ARGS=()
@@ -77,6 +109,8 @@ rm -f "src/keepass2android-app/obj/Release/net9.0-android/${RID}"/android/bin/*.
 
 make apk_arm64 Flavor="${FLAVOR}" Configuration=Release "${MAKE_SIGN_ARGS[@]}"
 
+restore_manifest
+
 # --- locate the signed APK ------------------------------------------------------------------------
 apk="$(ls -t "${PUBLISH_DIR}"/*-Signed.apk 2>/dev/null | head -1 || true)"
 [[ -z "$apk" ]] && apk="$(ls -t "${PUBLISH_DIR}"/*.apk 2>/dev/null | head -1 || true)"
@@ -97,26 +131,22 @@ fi
 # --- verify the APK really carries the version we set out to build --------------------------------
 aapt_bin="$(ls "${ANDROID_SDK_ROOT}"/build-tools/*/aapt 2>/dev/null | tail -1 || true)"
 if [[ -n "$aapt_bin" ]]; then
-  built_vcode="$("$aapt_bin" dump badging "$apk" 2>/dev/null | grep -oE "versionCode='[0-9]+'" | grep -oE '[0-9]+' | head -1)"
-  if [[ "$built_vcode" != "$vcode" ]]; then
-    echo "ERROR: stale build — APK has versionCode ${built_vcode}, expected ${vcode}. Not copying." >&2
+  badging="$("$aapt_bin" dump badging "$apk" 2>/dev/null || true)"
+  built_vcode="$(printf '%s\n' "$badging" | grep -oE "versionCode='[0-9]+'" | grep -oE '[0-9]+' | head -1)"
+  built_vname="$(printf '%s\n' "$badging" | grep -oE "versionName='[^']+'" | head -1 | sed -E "s/.*='([^']+)'/\1/")"
+  if [[ "$built_vcode" != "$vcode" || "$built_vname" != "$vname" ]]; then
+    echo "ERROR: stale build — APK has ${built_vname} (${built_vcode}), expected ${vname} (${vcode}). Not copying." >&2
     exit 1
   fi
 fi
 
-# --- copy to ~/tmp with the fork filename ---------------------------------------------------------
-mkdir -p "${TMP_DIR}"
-out="${TMP_DIR}/${APK_PREFIX}_${vname}_${ABI}.apk"
-cp "$apk" "$out"
+# --- copy to ~/tmp with the fork filename, never over an existing file -----------------------------
+cp -n "$apk" "$out"
 echo ">>> ${out}"
 echo ">>> versionCode ${vcode}"
 
-# --- bump the build number for next time (only reached on a successful build) ---------------------
+# --- raise the counter and the version code for the next build (only after a successful build) -----
 next_n=$(( build_n + 1 ))
-next_code=$(( base_code * 10000 + next_n ))
-# Zero-padded to three digits (global after-build rule) so ~/tmp listings, the phone's
-# /sdcard/tmp and the release list all sort in build order. versionCode keeps the plain number.
-next_name="${base_name}+$(printf '%03d' "${next_n}")"
-sed -i -E "s/(android:versionCode=\")[0-9]+(\")/\1${next_code}\2/" "$MANIFEST"
-sed -i -E "s/(android:versionName=\")[^\"]+(\")/\1${next_name}\2/" "$MANIFEST"
-echo ">>> next build will be ${next_name} (versionCode ${next_code})"
+next_code=$(( vcode + 1 ))
+sed -i -E "s/^BUILD_NUMBER=.*/BUILD_NUMBER=${next_n}/; s/^FORK_VERSION_CODE=.*/FORK_VERSION_CODE=${next_code}/" "$FORK_PROPS"
+echo ">>> next build will be ${up_name}+$(printf '%03d' "${next_n}") (versionCode ${next_code})"

@@ -1,34 +1,46 @@
-# 白い熊 鍵暗号 — changes on top of keepass2android
+# 白い熊 鍵暗号 — changelog
 
-Fork of [keepass2android](https://github.com/PhilippC/keepass2android) `1.16-r2`, branch `custom`.
-Current release: **1.16-r2+001** (2026-12-08). The newest release is described first, then
-`1.16-r1+001`; everything below those is the fork as it stood at `1.15-r3+021` (2026-11-20), all of
-it on top of stock.
+Our changes on top of [Keepass2Android](https://github.com/PhilippC/keepass2android), newest first, one
+section per release of ours: `### 白い熊 鍵暗号` lists our changes, `### Upstream Keepass2Android` what a
+release newly brings from upstream. Upstream keeps no changelog file; its notes are the in-app arrays
+`ChangeLog_<X_Y>` of its strings. The fork's entries of the in-app change log are generated from the
+`### 白い熊 鍵暗号` parts of this file when the app is built (`build-scripts/fork-changelog.py`).
 
-## New in 1.16-r2+001 (2026-12-08) — on upstream `1.16-r2`
+## Unreleased
 
-Rebased onto upstream `1.16-r2` (versionCode 257), which fixes the keyboard insets (the space left for the keyboard was sometimes too large and sometimes too small) and updates translations. The fork build counter restarts at `+001`. One artefact: `shiroikuma-kagiango_1.16-r2+001_arm64-v8a.apk` (arm64-v8a, signed with the same certificate as every earlier release, so it installs over them). The build `1.16-r1+002` was never released; its changes are in this one.
+### 白い熊 鍵暗号
+- The in-app change log lists every release of the fork again: its fork entries are generated from this changelog when the app is built, so `1.15-r3+021`, `1.16-r1+001` and `1.16-r2+001`, which were missing, now appear, and no release can be left out again.
+- The version code is one higher with every build instead of being computed from upstream's; the fork's version is kept in `fork.properties`, and the manifest's version lines stay as upstream ships them. A build refuses to overwrite an existing APK.
 
-### Japanese — every string
+## 1.16-r2+001 — 2026-12-08
+
+### 白い熊 鍵暗号
+Rebased onto upstream `1.16-r2` (versionCode 257); the fork build counter restarts at `+001`. One artefact: `shiroikuma-kagiango_1.16-r2+001_arm64-v8a.apk` (arm64-v8a, signed with the same certificate as every earlier release, so it installs over them). The build `1.16-r1+002` was never released; its changes are in this one.
+
+#### Japanese — every string
 - **The 109 strings upstream has not translated are translated**, so every key of the default strings file now exists in `values-ja`: passkey settings and messages (provider, sync and backup, user verification, trusted browsers, unknown-browser and unverified-app warnings), background synchronisation and its Wi-Fi and SSID settings, QuickUnlock blocking on an unsecured device, the secure-display check, photo attachments, Samba and WebDav settings, the keyboard-switch notes, and the change-log entries of 1.13 to 1.15.
 - Where an English text names a "folder", the Japanese says ディレクトリ.
 
-### Diagnostics — the leak trace can name what holds a screen
+#### Diagnostics — the leak trace can name what holds a screen
 - **More places to search from.** Until now the trace looked only from the app's own static fields and the screens still open, and in a month of traces answered "no managed path" for every screen it reported. It now also starts from every C# object that Android itself keeps alive (a listener, a receiver, a posted runnable) and from the runtime's timers and queued work.
 - **Every route, not one.** A leaked screen is listed with each distinct route of fields that reaches it, identical routes counted once, ordered by how telling they are: static fields and runtime queues first, live and already-leaked screens next, Android-held callbacks after that, the screen's own view listeners last. At most 25 routes per screen are written. A callback is named by the method it calls.
 - **What the app did.** The trace records screens created and destroyed, the app coming to the front and leaving it, lock (with whether QuickUnlock was allowed and whether the timeout caused it), unlock, and Android's requests to give memory back.
 - **When a leaked screen is let go.** While destroyed screens are still in memory the trace looks every 30 seconds, without forcing a collection, and writes which screens were freed, in which half minute, and how long each was held; screens freed at a forced collection are marked as such.
 - The switch (UI page → Diagnostics → Leak trace) is unchanged and off by default; the file is still `files/diag/kagiango-leaks_<date>.txt`.
 
-### Repository
+#### Repository
 - `CLAUDE.md` no longer contains the signing password. The password it showed was retired on 2026-11-30 and opens nothing; the keystore and certificate are unchanged.
 
+### Upstream Keepass2Android 1.16-r2
+- Keyboard insets fixed: the space left for the keyboard was sometimes too large and sometimes too small (#3364).
+- Translation updates (Crowdin), with improved Catalan, German, Japanese and Russian.
 
-## New in 1.16-r1+001 (2026-11-29) — on upstream `1.16-r1`
+## 1.16-r1+001 — 2026-11-29
 
-Rebased onto upstream `1.16-r1` (versionCode 256), which brings passkey support, taking a photo as an attachment, and upstream's own fixes. The fork build counter restarts at `+001`. One artefact: `shiroikuma-kagiango_1.16-r1+001_arm64-v8a.apk` (arm64-v8a, signed). This build has been compiled and compared in the code; it has not yet been checked on a device.
+### 白い熊 鍵暗号
+Rebased onto upstream `1.16-r1` (versionCode 256); the fork build counter restarts at `+001`. One artefact: `shiroikuma-kagiango_1.16-r1+001_arm64-v8a.apk` (arm64-v8a, signed). This build has been compiled and compared in the code; it has not yet been checked on a device.
 
-### Colours — every item a settable role
+#### Colours — every item a settable role
 - **104 colour roles** instead of 33 seeded slots (`Theming/ThemeColors.cs`): foundation, text, buttons, dialogs, switches, check boxes and radio buttons, menus, lists, text fields, bars, unlock screen, entry list, list icons, floating button, entry view, settings pages, toasts, and the UI page itself with its seven section-icon colours.
 - **Nothing is stored until a colour is set.** A role's default names another role (or a mix of two), so changing a foundation colour reaches every item that was never given a colour of its own. The two primaries `#FFFF00` and `#000000` and the colours that carry meaning are written once, in the role table. The palette that earlier builds seeded into the preferences is taken out again once; colours that were chosen by hand are kept.
 - **Upstream's layouts stay untouched.** An overlay (`ThemeOverlay.Sk`, 87 colour attributes) points upstream's and Material's colour attributes at role colour resources, and a resources loader lays the stored colours over them and over upstream's 46 `md_theme_*` names before any activity inflates anything (Android 11 and later; older systems show each role's default). A screen built from older colours rebuilds itself when it comes back.
@@ -36,20 +48,20 @@ Rebased onto upstream `1.16-r1` (versionCode 256), which brings passkey support,
 - Literal colours upstream wrote into layouts are repainted from roles: grey hairlines, the drawer's app name, black text on preference rows, grey plug-in details, the ⋮ of entry fields, the blue gradient and grey tiles of the database and storage pickers, and the row the autofill service shows in other apps.
 - **Menu icon colours** moved to the family's current defaults: heavy green `#00A550`, heavy blue `#0066FF`, light blue `#00B0FF`, orange `#FF8000`, rose `#FF3D7F`, red `#FF0000`.
 
-### Buttons, switches, dialogs
+#### Buttons, switches, dialogs
 - **Every button is an outlined pill**, app-wide, through the theme's view inflater: 3 dp and bold for the main action (a button upstream drew filled, a dialog's confirming button), 1.25 dp otherwise, never filled; a button that deletes is red. Icon-only buttons stay glyphs.
 - **Every dialog** gets its ground, frame, title and text from the dialog roles and a pill button bar, including dialogs nobody themed by hand. Deleting entries or groups and clearing the offline cache confirm with a red pill.
 - **Every switch is the outlined switch**: a round outline with a solid dot, right when on, left and dim yellow when off, the travel animated. Check boxes that are settings are drawn as that switch; check boxes that choose entries of a list (password generator character sets, search fields) and radio buttons stay selection marks in their own roles.
 - **Action lists in dialogs** (storage type, add attachment, add child database, backup pickers, the directory browser) are full-width pills with an icon coloured by what the row does; value pickers stay plain lists.
 - **Toasts** are a framed panel in the toast roles while the app is in front.
 
-### Menus
+#### Menus
 - **Every popup-menu and overflow row is a full-width outlined pill** with its icon inside at the left, coloured by what the row does, and a › when it opens something; rows that delete are red, disabled rows at 38 %; checkable rows are plain with the compact outlined switch; group dividers are a clear 1 dp line; the menu panel has its own ground and frame.
 - Every menu item has an icon and a role (a table keyed by item id; menus built in code say it through their group id).
 - A popup opened low on the screen is shifted up instead of scrolling.
 - The entry-field popup and the recent-file popup are AppCompat popups now. The long-press context menus, which nothing could open any more, are removed.
 
-### The 白い熊 鍵暗号 UI page
+#### The 白い熊 鍵暗号 UI page
 - **A folding accordion.** 23 sections, all folded by default; a tap on a heading folds or unfolds it (› / ⌄), and a section's rows are built when it is first opened.
 - **A chip index** under the Settings pill: one chip per section, each as wide as its content, with the section's icon. A tap opens the section and scrolls to it; a long press drags the chip, the chips reorder live under the finger and the sections follow. Order and fold state are stored with the appearance settings and travel in the export.
 - **Section icons in seven colours by meaning** on every heading and chip; no two neighbouring sections share a colour.
@@ -58,28 +70,30 @@ Rebased onto upstream `1.16-r1` (versionCode 256), which brings passkey support,
 - **Maintenance**: “Reset section order” and “Reset all colours” (replacing “Reset to signature palette”).
 - Font weights are named in the app's language.
 
-### App language
+#### App language
 - **“App language” is the first section and the first chip.** Its dialog pins 日本語 and English on top as two pills; under them one framed, scrolling box holds “System default” and the other languages, each with its flag, its own name, its country and its tag.
 - **A short list**: Japanese and English, then only the languages translated to four fifths or more of upstream's strings — Catalan, Czech, Danish, German, Greek, Spanish, French, Italian, Dutch, Polish, Portuguese (Portugal), Russian, Slovak, Slovenian, Turkish, Vietnamese, simplified Chinese. Upstream's language setting shows the same list. A language chosen earlier stays in force.
 
-### Japanese
+#### Japanese
 - The 145 upstream strings that upstream's Japanese translation lacks (passkeys, photo capture, SMB, WebDAV chunking, the 1.13–1.16 change logs, and more) are translated; every string of the theme has its Japanese twin. Default and Japanese key sets are equal (1172 keys).
 
-### Known gaps
+#### Known gaps
 - A row icon on the UI page is centred on its label rather than on the label's first line.
 - Two toasts raised by the business-logic library keep the system look.
 - The plate of a selected list row keeps upstream's green.
 
----
+### Upstream Keepass2Android 1.16-r1
+- Added support for passkeys (Android 14 and later). To get started, open Settings - Application - Passkey Settings.
+- Switched to Google-Play billing for donations (for variants published on Google Play), as requested by Google.
+- Added built-in photo capture feature.
+- Improved compatibility with Talkback.
 
-# The fork up to 1.15-r3+021
+## 1.15-r3+021 — 2026-11-20
 
-The `1.15-r3` line was rebased onto upstream `1.15-r3` (versionCode 251), which brought the #3066 fix —
-background sync no longer loses the keyfile — plus Crowdin translation updates. The fork build counter
-restarts at `+001` on each new upstream line; versionCode `<UPSTREAM_CODE>*10000+N` keeps upgrades
-monotonic across it.
+### 白い熊 鍵暗号
+The fork as it stood at this release, on upstream `1.15-r3` — the whole list of what it adds to stock rather than a delta. The builds `1.15-r3+013` to `+020` have no entries of their own; what they brought is in this list.
 
-## Fork identity & packaging
+#### Fork identity & packaging
 - App id **`shiroikuma.kagiango`**, launcher label **白い熊 鍵暗号** — installs side-by-side with the official Keepass2Android.
 - `AppNames.PackagePart` → `kagiango`, making the C#-derived content providers, custom permissions, and internal intent actions unique vs upstream (`keepass2android.kagiango.*`, `kp2a.kagiango.*`); manifest permission/authority literals and `searchable_offline.xml` updated to match.
 - Keyboard bridge fix: `Intents.LockDatabase` / `Intents.KeyboardCleared` use the `shiroikuma.kagiango` prefix so the bundled KP2A keyboard's lock-key and clear-on-lock keep working under the new app id; file-chooser provider authorities likewise.
@@ -92,7 +106,7 @@ monotonic across it.
 - New-issue form fixed and repository de-branded to this fork.
 - **No donation prompts**, from `1.15-r3+021`: “Donate a beer” is gone from the group, entry, entry-editor and database-picker menus and from the unlock screen's drawer; the donation reminder never opens, the change log no longer appends its donate line, and the two donate options are removed from the display settings.
 
-## 白い熊 鍵暗号 UI theming page
+#### 白い熊 鍵暗号 UI theming page
 - New `ShiroikumaUiActivity` (Settings list, main-screen overflow menu, or long-press the settings cog): a programmatically built, deeply indented page of sections exposing **per-element colors and fonts**.
 - Theming layer under `Theming/`: `ThemeColors` (slot table), `ThemeConfig` (prefs), `FontManager` (import/cache/list external fonts), `Kp2aTheme` (apply helpers), `ThemeSeeder` (signature palette with versioned re-seeding; newly added slots self-heal onto existing installs without touching user choices), plus `FontPickerDialog` and `ColorPickerDialog`.
 - External-font picker renders each font name in its own glyphs; app-wide global font; per-slot font family/weight/size.
@@ -104,7 +118,7 @@ monotonic across it.
 - **“Folder” → “directory”** throughout the fork's backup strings, English and Japanese.
 - **kxkb heading style**: a section is a full-width 1px spacer marking the border with the previous group, then a 20 sp bold accent title carrying a **word-width** underline; sub-headings are the same one size down (17 sp, 1.5 dp underline), indented and without the full-width spacer.
 
-## Themed surfaces (black-yellow everywhere)
+#### Themed surfaces (black-yellow everywhere)
 - **Unlock screen** (`PasswordActivity`), themed end to end from `1.15-r3+012`: the blue `toolbar_bg` banner artwork is a solid unlock-background fill, with the app bar, the scrims shown when the bar folds under the keyboard, the window status-bar colour and the drawer's status-bar strip following it; the collapsing title takes the toolbar-title colour and font. A **walk over the whole form** (`Kp2aTheme.ApplyUnlockForm`) puts every element into the unlock slots — labels and checkbox captions, fields with hint, underline and cursor, buttons (filled ones black with an accent border, compound icons tinted), checkbox boxes, icons, spinners (a wrapped adapter for the selected and dropdown rows, accent arrow, black popup with an accent border) and the hairline rules — so the key-file, OTP and challenge-response modes are covered as well as password-only. Hamburger in the title-row icon colour; the eye icon's hard-coded grey filter replaced; the resting fingerprint icon accent while the error/success icons keep their own colours. The navigation drawer (surface, header, app name, buttons with icons) follows.
 - **Entry & group lists** (`PwEntryView`/`PwGroupView`): titles, usernames, group paths; traced list icons (black body, yellow ring, yellow line content).
 - **Title rows**: group screens, search results, and TOTP search use a NoActionBar theme + own toolbar (the Material 3 ActionBar surface tint ignores runtime overrides) so background, title, icons, and status bar are fully themeable.
@@ -122,7 +136,7 @@ monotonic across it.
 - **Dialogs**: generic alert-dialog theming (black rounded surface, 2dp yellow border, themed title/message, accent buttons).
 - **Launcher icon**: black-yellow (traced lock mark in `#FFFF00`).
 
-## Export / Import — one-ZIP settings backup
+#### Export / Import — one-ZIP settings backup
 - **Export / Import is the first section of the UI page** (Kōjiki-style placement): the panel entry, the backup directory, and — directly beneath them rather than in a section of their own — the automation switch, the 「Use authorization token?」 switch, and the token row (shown only while a token is actually being asked for).
 - **The panel** (`ExportImportDialog`): a bordered black-and-yellow box carrying title, intro, an all-files-access prompt when that permission is missing, the tappable backup-directory box, the newest-backup line (queried each time the panel opens, with its size), 全選択 plus the category checkboxes, and the button bar.
 - **Button bar in ArcaneChat form**: Cancel alone on the left, Import and Export grouped on the right, all round pills — black fill, thin accent stroke, accent text and ripple.
@@ -138,7 +152,7 @@ monotonic across it.
 - Info dialogs use the fork's black surface with the 2 dp yellow border.
 - `MANAGE_EXTERNAL_STORAGE` is declared so the backup directory can be anywhere on shared storage.
 
-## 保存復元 automation contract (v2)
+#### 保存復元 automation contract (v2)
 - `StateExportReceiver` implements the sister-app wire contract on `shiroikuma.kagiango.action.EXPORT_STATE`, `…LIST_CATEGORIES` and `…CANCEL_EXPORT`, so 自由作業盤's 保存復元 project can back this app up headlessly in one run.
 - `EXPORT_STATE` runs the ordinary category ZIP export with no Activity: extras optional `token`, optional `path` (an absolute directory that overrides the configured directory), optional `items` (comma list of category ids; absent = the default set, i.e. exactly the categories answered as `on`), optional `progress_action`, plus the `reply_action` / `reply_package` / `reply_id` trio.
 - `LIST_CATEGORIES` answers `id<TAB>label<TAB>parent<TAB>on|off` per line — the third field is the parent id on sub-options (`fonts.files` under `fonts`) and empty otherwise, and the fourth says whether the item starts ticked, so the caller's picker is drawn from this app's answer rather than a guess.
@@ -151,7 +165,7 @@ monotonic across it.
 - **A token sent to an app that is not asking for one is ignored, never refused.** Tokens outlive the setting they were pasted for; refusing them would turn one switch being off into half a batch mysteriously failing. When a token *is* required it is still compared constant-time.
 - The token still lives in its own prefs file and is never part of an export. Its row shows it abbreviated, copies the whole thing on tap, and carries a **Regenerate** action that warns pasted copies must be updated — and it is **hidden entirely** unless 「Use authorization token?」 is on, so a 48-character secret never sits under an off switch inviting a pointless paste.
 
-## The data door — backup *with* data, for a caller we can identify
+#### The data door — backup *with* data, for a caller we can identify
 - **`AutomationProvider`**, an exported `ContentProvider` at `shiroikuma.kagiango.automation`, answering `describe` / `export` / `import` / `cancel` — so 白い熊 応用管理 can back this app up with its settings and put them back on a wiped phone. A provider rather than another broadcast action because **a broadcast cannot tell you who sent it**, and because a caller drawing a list of every installed app needs a synchronous answer.
 - **Three checks on the caller, in order, each because the one before it is not enough** (`AutomationCallers`): an **exact package name** — never a prefix, since a package name is not a namespace anyone owns and any sideloaded app may call itself `shiroikuma.evil`; the **uid the kernel reports**, because a declared attribution can be borrowed and a uid cannot; and a **pinned signing certificate**, because whichever caller package is absent from a device is a name anyone can take — and a clean phone is exactly a device where not everything is installed yet.
 - **The payload moves through a `ParcelFileDescriptor` the caller opens** — not a path, not a `content://` URI. The descriptor is duplicated inside the provider call (the original dies with the binder transaction) and closed in a `finally`, and the reply is sent only *after* it is closed, since a caller cannot checksum or encrypt a file we are still holding open.
@@ -161,20 +175,109 @@ monotonic across it.
 - **`describe` tells the truth about a password manager's backup.** Its `contains` list ends with the verbatim line *"Settings only — never the database, the master password or a stored login"*, so a green backup row in 応用管理 can never be mistaken for a backup of your `.kdbx` — which this export deliberately does not carry.
 - Capability discovery through three `shiroikuma.automation.*` manifest `<meta-data>` entries, readable across every installed package **without waking the app** — a frozen app cannot be asked anything. `<queries>` names both caller packages, without which our reply broadcast's `setPackage` would fail silently on Android 11+ and the caller's certificate could not be read at all.
 
-## Change log
+#### Change log
 - Fork entries (dated, newest first) merged **chronologically** with the upstream change log in one dialog.
 - Dialog fully themed: black surface, yellow border on all four sides (text pane padded so it cannot cover the stroke), themed body/heading colors driven by the theme slots, accent OK button.
 
-## Fingerprint unlock
+#### Fingerprint unlock
 - **App-drawn black-yellow fingerprint dialog** (`ShiroikumaFingerprintDialog`) replacing the untheme-able system BiometricPrompt: themed title/subtitle/status, yellow fingerprint icon, accent Cancel.
 - Authenticates via the compat fingerprint API against the same Android-keystore cipher; on devices where the legacy API is unusable it silently falls back to the system prompt (auto-fallback on immediate errors, before any sensor contact).
 - Used by the unlock screen's automatic prompt, the fingerprint button, QuickUnlock, and fingerprint setup (the automatic prompt previously bypassed the fork dialog via an adapter-typed overload — fixed).
 - Diagnostics: probe results are appended to `Android/data/shiroikuma.kagiango/files/fp-probe.txt` (EMUI suppresses app logcat output).
 
-## Memory leaks & the leak tracer
+#### Memory leaks & the leak tracer
 - From `1.15-r3+017`: the fingerprint dialog kept the unlock screen in a static field for the life of the process — it now keeps the application context; `OperationRunner`, a process-wide singleton, kept its last progress dialog (and with it that screen) after dismissing it — it now lets go.
 - **Leak trace** (UI page → Diagnostics, off by default): watches every screen; a few seconds after one is destroyed it forces full managed and Java collections and, if destroyed screens survive, logs them together with **the chain of fields holding each one**, found by walking the managed object graph from every static field and every live screen (“no managed path” means the Java side holds it). Written to `Android/data/shiroikuma.kagiango/files/diag/kagiango-leaks_<yyyy-MM-dd>.txt` (never `.log` — EMUI's nightly clean-up deletes those); the `leak-trace.txt` of `+017` is moved in.
 - Known open: the group screens and the entry editor of a session can stay in memory from lock until the next unlock; the tracer is there to name what holds them.
 
-## Localization
+#### Localization
 - All fork-added strings provided in English and Japanese (`values` / `values-ja`).
+
+## 1.15-r3+012 — 2026-09-13
+
+### 白い熊 鍵暗号
+- Unlock screen and QuickUnlock themed end to end: the blue banner artwork replaced by the unlock background; every label, field (hint, underline, cursor), checkbox, icon, button, spinner row and hairline in the palette, in every master-key mode; the navigation drawer too
+- The launch flash is black: status bar, window and splash background set in the theme itself, since the window Android shows while the app starts is drawn before any of our code runs
+- The "Working…" progress dialog after every unlock (and for save, sync and export) and the "Loading…" dialog: black surface, yellow border, yellow text and spinner
+- Help (i) glyph keeps its icon font under a global app font; its help dialog themed
+
+## 1.15-r3+008 — 2026-09-05
+
+### 白い熊 鍵暗号
+- arm64-v8a only: the APK drops the armeabi-v7a, x86 and x86_64 payload (54 MB → 23 MB) and is named `shiroikuma-kagiango_<version>_arm64-v8a.apk`; the build aborts unless the finished APK holds exactly that one ABI
+
+## 1.15-r3+007 — 2026-09-05
+
+### 白い熊 鍵暗号
+- Build counter zero-padded to three digits in the version name (+007), so builds sort in order everywhere; earlier tags stay as they are
+
+## 1.15-r3+6 — 2026-09-04
+
+### 白い熊 鍵暗号
+- 保存復元 automation contract v2: automation on by default, the authorization token optional (off by default, and a token sent when none is asked for is ignored rather than refused)
+- Data door for 白い熊 応用管理: an exported ContentProvider (describe / export / import / cancel) that admits a caller only on exact package name, kernel uid and pinned signing certificate, moves the backup through a file descriptor the caller opens, and is the only place an import exists
+- Backup work runs as a dataSync foreground service; imports are spooled to a file and committed synchronously so a force-stop right after success loses nothing
+
+## 1.15-r3+3 — 2026-07-31
+
+### 白い熊 鍵暗号
+- Backup: each category says whether it starts ticked (only the debug log starts off) — the in-app sheet and LIST_CATEGORIES use the same answer
+- CANCEL_EXPORT stops a running export at the next category boundary and takes its partial file with it
+- Exports are built under a .part name and renamed only once whole, so a failed or cancelled run leaves the backup folder untouched
+
+## 1.15-r3+2 — 2026-07-25
+
+### 白い熊 鍵暗号
+- Rebased onto upstream 1.15-r3 (background sync no longer loses the key file; translation updates)
+- Export / Import as the first section of the 白い熊 鍵暗号 UI page: one timestamped ZIP of every setting across eleven categories (colours, fonts and their files, display and language, security, QuickUnlock, password access, file handling, TrayTotp, generator profiles, debug), with an allow-list that never writes the Keystore-wrapped master password or a stored remote login; import merges key by key
+- 保存復元 automation contract: EXPORT_STATE / LIST_CATEGORIES broadcasts for a headless backup by a sister app, with real progress counts and one terminal reply
+
+### Upstream Keepass2Android 1.15-r3
+- Background sync no longer loses the key file (#3066).
+- Translation updates (Crowdin).
+
+## 1.15-r2+13 — 2026-07-24
+
+### 白い熊 鍵暗号
+- Black-yellow title row and status bar on the start, database-selection and QuickUnlock screens
+
+## 1.15-r2+12 — 2026-07-24
+
+### 白い熊 鍵暗号
+- Fingerprint: the unlock screen's automatic prompt now uses the themed fork dialog (it was bypassing it and going straight to the system prompt)
+
+## 1.15-r2+11 — 2026-07-24
+
+### 白い熊 鍵暗号
+- Change log: side borders no longer covered by the text pane
+- Fingerprint dialog: try the themed prompt on Huawei despite the legacy API quirks, with silent fallback to the system prompt
+
+## 1.15-r2+10 — 2026-07-24
+
+### 白い熊 鍵暗号
+- Black-yellow change log — fork changes merged chronologically with the upstream log
+- Black-yellow fingerprint unlock dialog (app-drawn prompt instead of the system one)
+
+## 1.15-r2+9 — 2026-07-24
+
+### 白い熊 鍵暗号
+- Black-yellow settings pages and entry view; new colour/font slots on the 白い熊 鍵暗号 UI page
+
+## 1.15-r2+3 — 2026-06-08
+
+### 白い熊 鍵暗号
+- Black-yellow launcher icon
+
+## 1.15-r2+2 — 2026-06-05
+
+### 白い熊 鍵暗号
+- 白い熊 鍵暗号 UI page: per-element colours and fonts, app language; signature black-yellow palette across unlock screen, entry/group lists, title rows, list icons and buttons
+
+## 1.15-r2+1 — 2026-06-05
+
+### 白い熊 鍵暗号
+- Fork of keepass2android as 白い熊 鍵暗号 (shiroikuma.kagiango): installs alongside the original, offline (NoNet) flavor only
+
+### Upstream Keepass2Android 1.15-r2
+- Added background synchronization: Keepass2Android now uses the internal cache copy of the database for loading and saving to make these operations faster. After this, synchronization with the remote database is started.
+- Added user preferences to control behavior of background synchronization. You can enable periodic background synchronization and control if synchronization should be performed always or only in Wi-Fi networks.
