@@ -1,8 +1,28 @@
 # 白い熊 鍵暗号 — changes on top of keepass2android
 
-Fork of [keepass2android](https://github.com/PhilippC/keepass2android) `1.16-r1`, branch `custom`.
-Current release: **1.16-r1+001** (2026-11-29). The newest release is described first; everything
-below it is the fork as it stood at `1.15-r3+021` (2026-11-20), all of it on top of stock.
+Fork of [keepass2android](https://github.com/PhilippC/keepass2android) `1.16-r2`, branch `custom`.
+Current release: **1.16-r2+001** (2026-12-08). The newest release is described first, then
+`1.16-r1+001`; everything below those is the fork as it stood at `1.15-r3+021` (2026-11-20), all of
+it on top of stock.
+
+## New in 1.16-r2+001 (2026-12-08) — on upstream `1.16-r2`
+
+Rebased onto upstream `1.16-r2` (versionCode 257), which fixes the keyboard insets (the space left for the keyboard was sometimes too large and sometimes too small) and updates translations. The fork build counter restarts at `+001`. One artefact: `shiroikuma-kagiango_1.16-r2+001_arm64-v8a.apk` (arm64-v8a, signed with the same certificate as every earlier release, so it installs over them). The build `1.16-r1+002` was never released; its changes are in this one.
+
+### Japanese — every string
+- **The 109 strings upstream has not translated are translated**, so every key of the default strings file now exists in `values-ja`: passkey settings and messages (provider, sync and backup, user verification, trusted browsers, unknown-browser and unverified-app warnings), background synchronisation and its Wi-Fi and SSID settings, QuickUnlock blocking on an unsecured device, the secure-display check, photo attachments, Samba and WebDav settings, the keyboard-switch notes, and the change-log entries of 1.13 to 1.15.
+- Where an English text names a "folder", the Japanese says ディレクトリ.
+
+### Diagnostics — the leak trace can name what holds a screen
+- **More places to search from.** Until now the trace looked only from the app's own static fields and the screens still open, and in a month of traces answered "no managed path" for every screen it reported. It now also starts from every C# object that Android itself keeps alive (a listener, a receiver, a posted runnable) and from the runtime's timers and queued work.
+- **Every route, not one.** A leaked screen is listed with each distinct route of fields that reaches it, identical routes counted once, ordered by how telling they are: static fields and runtime queues first, live and already-leaked screens next, Android-held callbacks after that, the screen's own view listeners last. At most 25 routes per screen are written. A callback is named by the method it calls.
+- **What the app did.** The trace records screens created and destroyed, the app coming to the front and leaving it, lock (with whether QuickUnlock was allowed and whether the timeout caused it), unlock, and Android's requests to give memory back.
+- **When a leaked screen is let go.** While destroyed screens are still in memory the trace looks every 30 seconds, without forcing a collection, and writes which screens were freed, in which half minute, and how long each was held; screens freed at a forced collection are marked as such.
+- The switch (UI page → Diagnostics → Leak trace) is unchanged and off by default; the file is still `files/diag/kagiango-leaks_<date>.txt`.
+
+### Repository
+- `CLAUDE.md` no longer contains the signing password. The password it showed was retired on 2026-11-30 and opens nothing; the keystore and certificate are unchanged.
+
 
 ## New in 1.16-r1+001 (2026-11-29) — on upstream `1.16-r1`
 
