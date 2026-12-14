@@ -38,7 +38,7 @@ namespace keepass2android
     protected const string NoLockCheck = "NO_LOCK_CHECK";
 
     protected IOConnectionInfo _ioc;
-    private BroadcastReceiver _lockCloseIntentReceiver;
+    private LockCloseActivityBroadcastReceiver _lockCloseIntentReceiver;
     private ActivityDesign _design;
 
     public LockCloseActivity()
@@ -85,6 +85,8 @@ namespace keepass2android
         {
           Kp2aLog.LogUnexpectedError(ex);
         }
+        _lockCloseIntentReceiver?.Detach();
+        _lockCloseIntentReceiver = null;
 
       }
 

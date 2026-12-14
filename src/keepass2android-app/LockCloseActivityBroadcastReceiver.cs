@@ -19,7 +19,15 @@ namespace keepass2android
 {
   public class LockCloseActivityBroadcastReceiver : BroadcastReceiver
   {
-    readonly ILockCloseActivity _activity;
+    ILockCloseActivity _activity;
+
+    /// <summary>Fork: called when the screen is destroyed, so that a receiver Android has not let go of
+    /// yet does not keep the screen in memory.</summary>
+    public void Detach()
+    {
+      _activity = null;
+    }
+
     public LockCloseActivityBroadcastReceiver(ILockCloseActivity activity)
     {
       _activity = activity;
@@ -30,7 +38,7 @@ namespace keepass2android
       switch (intent.Action)
       {
         case Intents.DatabaseLocked:
-          _activity.OnLockDatabase(intent.GetBooleanExtra("ByTimeout", false));
+          _activity?.OnLockDatabase(intent.GetBooleanExtra("ByTimeout", false));
           break;
         case Intent.ActionScreenOff:
           App.Kp2a.OnScreenOff();

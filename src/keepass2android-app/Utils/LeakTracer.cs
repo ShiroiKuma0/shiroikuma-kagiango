@@ -37,11 +37,19 @@ namespace keepass2android
     /// route at all is held by a plain Java reference. The trace also records what the app did (screens
     /// created and destroyed, lock, database closed, memory trimmed) and when a leaked screen was freed
     /// again, because what frees it points at what held it.
+    /// The search for holders runs on a thread of its own and keeps to the kinds of object that can hold
+    /// a screen — the app's own, those with a Java side, callbacks, collections, tasks and timers. It
+    /// stays out of the runtime's weak tables and handles: 1.16-r2+002 walked into them on the main
+    /// thread and ended the process with a native crash in eight searches out of nine. A line is written
+    /// before the search starts, and a search that did not finish switches the search off in the next
+    /// process, until the trace is switched off and on again.
     /// Writes &lt;external-files&gt;/diag/kagiango-leaks_&lt;yyyy-MM-dd&gt;.txt.
     /// </summary>
     public class LeakTracer : Java.Lang.Object, Application.IActivityLifecycleCallbacks
     {
         public const string PrefKey = "diag_leaks";
+        private const string PrefSearchRunning = "diag_leaks_search_running";
+        private const string PrefSearchOff = "diag_leaks_search_off";
 
         private const long CheckDelayMs = 5000;
         private const long MaxDayBytes = 8 * 1024 * 1024;
@@ -49,8 +57,16 @@ namespace keepass2android
         private const int MaxEdges = 3_000_000;
         private const int MaxParentsPerNode = 64;
         private const int MaxRoutesPerScreen = 25;
-        private const long MaxWalkMs = 4000;
+        private const long MaxWalkMs = 8000;
+        private const long MaxLibraryRootsMs = 6000;
         private const long PollMs = 30_000;
+        // Later looks, counted from the first: by the second, what holds a screen for a moment only (a
+        // running delay, a posted callback) is gone. The trace of 2026-12-13 found every screen still
+        // held at the second look and let go an hour later, when the idle app at last collected by
+        // itself — so two more looks, each with a forced collection, say how long the hold really is.
+        private static readonly long[] LookAfterMs = { 0, 30_000, 5 * 60_000, 20 * 60_000 };
+        // Not a diagnostic: this long after the app left the front it collects once, see Tidy.
+        private const long TidyDelayMs = 3 * 60_000;
 
         private class Tracked
         {
@@ -59,6 +75,8 @@ namespace keepass2android
             public DateTime Created;
             public DateTime? Destroyed;
             public bool Reported;
+            public int Looks;
+            public DateTime FirstLook;
         }
 
         private static LeakTracer _instance;
@@ -67,8 +85,11 @@ namespace keepass2android
         private readonly Handler _handler = new Handler(Looper.MainLooper);
         private readonly List<Tracked> _tracked = new List<Tracked>();
         private int _serial;
-        private bool _checkPending;
+        private Java.Lang.Runnable _checkRunnable;
+        private Java.Lang.Runnable _tidyRunnable;
         private bool _pollPending;
+        private volatile bool _searching;
+        private readonly object _writeLock = new object();
         private int _started;
         private DateTime _lastLook = DateTime.Now;
 
@@ -82,8 +103,11 @@ namespace keepass2android
             try
             {
                 _instance = new LeakTracer(app);
+                _instance._checkRunnable = new Java.Lang.Runnable(_instance.Check);
+                _instance._tidyRunnable = new Java.Lang.Runnable(_instance.Tidy);
                 app.RegisterActivityLifecycleCallbacks(_instance);
                 MigrateOldTrace(app);
+                _instance.NoteUnfinishedSearch();
             }
             catch (Exception e)
             {
@@ -94,9 +118,32 @@ namespace keepass2android
         public static bool IsEnabled(Context ctx) =>
             PreferenceManager.GetDefaultSharedPreferences(ctx).GetBoolean(PrefKey, false);
 
+        /// <summary>
+        /// A search that was started and never finished took the process with it. Say so, and leave the
+        /// search off: the trace then still lists the leaked screens, without their holders.
+        /// </summary>
+        private void NoteUnfinishedSearch()
+        {
+            try
+            {
+                var prefs = PreferenceManager.GetDefaultSharedPreferences(_app);
+                if (!prefs.GetBoolean(PrefSearchRunning, false))
+                    return;
+                prefs.Edit().PutBoolean(PrefSearchRunning, false).PutBoolean(PrefSearchOff, true).Commit();
+                if (IsEnabled(_app))
+                    Write("the holder search did not finish in the previous process, which ended during it — " +
+                          "the search is off until the leak trace is switched off and on again");
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("LeakTracer: unfinished-search note failed: " + e);
+            }
+        }
+
         public static void SetEnabled(Context ctx, bool value)
         {
-            PreferenceManager.GetDefaultSharedPreferences(ctx).Edit().PutBoolean(PrefKey, value).Apply();
+            PreferenceManager.GetDefaultSharedPreferences(ctx).Edit().PutBoolean(PrefKey, value)
+                .PutBoolean(PrefSearchOff, false).PutBoolean(PrefSearchRunning, false).Apply();
             if (value)
             {
                 string version = "?";
@@ -184,18 +231,33 @@ namespace keepass2android
                     break;
                 }
             }
-            if (!_checkPending && IsEnabled(_app))
+            // a screen destroyed while the app is already in the background (closed by the lock) would
+            // otherwise never get the background collection, which is set off by leaving the front
+            if (_started == 0 && _tidyRunnable != null)
             {
-                _checkPending = true;
-                _handler.PostDelayed(Check, CheckDelayMs);
+                _handler.RemoveCallbacks(_tidyRunnable);
+                _handler.PostDelayed(_tidyRunnable, TidyDelayMs);
             }
+            // counted from the last destroy, not the first: a check that ran a second after a screen
+            // was destroyed used to pass it over, and nothing looked at that screen again
+            if (IsEnabled(_app))
+                ScheduleCheck(CheckDelayMs);
+        }
+
+        private void ScheduleCheck(long delayMs)
+        {
+            if (_checkRunnable == null)
+                return;
+            _handler.RemoveCallbacks(_checkRunnable);
+            _handler.PostDelayed(_checkRunnable, delayMs);
         }
 
         private void Check()
         {
-            _checkPending = false;
             try
             {
+                if (!IsEnabled(_app))
+                    return;
                 for (int i = 0; i < 3; i++)
                 {
                     GC.Collect();
@@ -206,8 +268,9 @@ namespace keepass2android
 
                 ReportFreed("at a forced collection");
                 var now = DateTime.Now;
-                var leaked = _tracked
-                    .Where(t => t.Destroyed != null && (now - t.Destroyed.Value).TotalMilliseconds >= CheckDelayMs - 500)
+                var destroyed = _tracked.Where(t => t.Destroyed != null).ToList();
+                var leaked = destroyed
+                    .Where(t => (now - t.Destroyed.Value).TotalMilliseconds >= CheckDelayMs - 500)
                     .ToList();
                 var alive = _tracked.Where(t => t.Destroyed == null).Select(t => t.Name);
 
@@ -219,13 +282,33 @@ namespace keepass2android
                               " destroyed " + t.Destroyed.Value.ToString("HH:mm:ss"))) + "]"
                           : ""));
 
-                var fresh = leaked.Where(t => !t.Reported).ToList();
-                if (fresh.Any())
+                // first look at once, the later ones when their time has come
+                var first = leaked.Where(t => t.Looks == 0).ToList();
+                var later = leaked.Where(t => t.Looks > 0 && t.Looks < LookAfterMs.Length &&
+                                              (now - t.FirstLook).TotalMilliseconds >= LookAfterMs[t.Looks] - 1000).ToList();
+                if (first.Count + later.Count > 0 && StartSearch(first, later))
                 {
-                    foreach (string line in FindHolders(fresh))
-                        Write("  " + line);
-                    foreach (var t in fresh)
+                    foreach (var t in first)
+                    {
+                        t.Looks = 1;
+                        t.FirstLook = now;
                         t.Reported = true;
+                    }
+                    foreach (var t in later)
+                        t.Looks++;
+                }
+
+                // a screen destroyed a moment ago was passed over: come back for it
+                if (destroyed.Count > leaked.Count)
+                    ScheduleCheck(CheckDelayMs);
+                else
+                {
+                    var waits = leaked.Where(t => t.Looks > 0 && t.Looks < LookAfterMs.Length)
+                        .Select(t => LookAfterMs[t.Looks] - (long)(now - t.FirstLook).TotalMilliseconds).ToList();
+                    if (leaked.Any(t => t.Looks == 0))
+                        waits.Add(CheckDelayMs);
+                    if (waits.Count > 0)
+                        ScheduleCheck(Math.Max(1000, waits.Min()));
                 }
             }
             catch (Exception e)
@@ -233,6 +316,97 @@ namespace keepass2android
                 Kp2aLog.Log("LeakTracer: check failed: " + e);
             }
             SchedulePoll();
+        }
+
+        /// <summary>
+        /// Not a diagnostic, and not behind the switch. A screen that was destroyed stays in memory
+        /// until both runtimes collect, and an app idling in the background does not collect for an hour
+        /// or more: the trace of 2026-12-13 shows 4 and then 9 destroyed screens kept for 1 h 09 min and
+        /// 1 h 23 min and then let go all at once, with nothing of the app's holding them. So a few
+        /// minutes after the app left the front it collects once. The pause falls where nobody sees it.
+        /// </summary>
+        private void Tidy()
+        {
+            try
+            {
+                if (_started > 0)
+                    return;
+                for (int i = 0; i < 2; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    Java.Lang.Runtime.GetRuntime()?.Gc();
+                }
+                GC.Collect();
+                if (IsEnabled(_app))
+                {
+                    Write("event: background collection");
+                    ReportFreed("at the background collection");
+                }
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("LeakTracer: background collection failed: " + e);
+            }
+        }
+
+        /// <summary>
+        /// Hands the search to a thread of its own, so that it can neither stall the screen nor, should
+        /// it fail, do so in the middle of a touch. False when it could not be started; the screens are
+        /// then looked at again at the next check.
+        /// </summary>
+        private bool StartSearch(List<Tracked> first, List<Tracked> later)
+        {
+            var prefs = PreferenceManager.GetDefaultSharedPreferences(_app);
+            if (prefs.GetBoolean(PrefSearchOff, false))
+            {
+                Write("  holders not searched: the search is off, it did not finish in an earlier process");
+                return true;
+            }
+            if (_searching)
+                return false;
+
+            // everything the thread needs is taken here, on the main thread, which owns the list
+            var targets = new List<KeyValuePair<object, string>>();
+            foreach (var t in first)
+                if (t.Ref.TryGetTarget(out var a))
+                    targets.Add(new KeyValuePair<object, string>(a, t.Name));
+            foreach (var t in later)
+                if (t.Ref.TryGetTarget(out var a))
+                    targets.Add(new KeyValuePair<object, string>(a, t.Name + " (look " + (t.Looks + 1) + ", held " +
+                                                                    Span(DateTime.Now - t.Destroyed.Value) + ")"));
+            var screens = new List<KeyValuePair<object, string>>();
+            foreach (var t in _tracked)
+                if (t.Ref.TryGetTarget(out var a))
+                    screens.Add(new KeyValuePair<object, string>(a, (t.Destroyed == null ? "live " : "leaked ") + t.Name));
+            if (targets.Count == 0)
+                return true;
+
+            _searching = true;
+            Write("  search started: " + targets.Count + " screen(s)");
+            // written through before the search, so that the next process knows if this one died in it
+            prefs.Edit().PutBoolean(PrefSearchRunning, true).Commit();
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    foreach (string line in FindHolders(targets, screens))
+                        Write("  " + line);
+                }
+                catch (Exception e)
+                {
+                    Write("  search failed: " + e.GetType().Name + ": " + e.Message);
+                }
+                finally
+                {
+                    try { prefs.Edit().PutBoolean(PrefSearchRunning, false).Commit(); }
+                    catch (Exception) { }
+                    _searching = false;
+                }
+            })
+            { IsBackground = true, Name = "kagiango-leak-search" };
+            thread.Start();
+            return true;
         }
 
         /// <summary>
@@ -300,6 +474,9 @@ namespace keepass2android
             var list = new List<FieldInfo>();
             for (Type c = t; c != null && c != typeof(object); c = c.BaseType)
             {
+                // overlapping fields: what reads as a reference there may be anything
+                if (c.IsExplicitLayout)
+                    continue;
                 foreach (var fi in c.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
                                                BindingFlags.DeclaredOnly))
                 {
@@ -313,22 +490,105 @@ namespace keepass2android
         }
 
         private static bool IsLeaf(Type t) =>
-            t.IsPrimitive || t.IsEnum || t.IsPointer || t == typeof(string) || t == typeof(IntPtr) ||
+            t.IsPrimitive || t.IsEnum || t.IsPointer || t.IsByRef || t.IsByRefLike || t.IsFunctionPointer ||
+            t == typeof(string) || t == typeof(IntPtr) ||
             t == typeof(UIntPtr) || t == typeof(decimal) || t == typeof(DateTime) || t == typeof(TimeSpan) ||
             t == typeof(Guid) || typeof(MemberInfo).IsAssignableFrom(t) || typeof(Assembly).IsAssignableFrom(t) ||
             (t.IsArray && IsLeaf(t.GetElementType()));
 
+        private static readonly Dictionary<Type, bool> DescendCache = new Dictionary<Type, bool>();
+
+        /// <summary>
+        /// The fence: the search reads the fields only of objects that can hold a screen and are safe to
+        /// read. Everything else is a dead end — above all the runtime's weak tables, dependent handles
+        /// and ephemerons, which the collector rewrites under a reader and which hold nothing alive.
+        /// </summary>
         private static bool SkipDescending(object o)
         {
-            string ns = o.GetType().Namespace ?? "";
-            // the database model holds thousands of objects and never an activity
-            return ns.StartsWith("KeePassLib") || o is System.Threading.Thread || o is Type;
+            Type t = o.GetType();
+            lock (DescendCache)
+            {
+                if (DescendCache.TryGetValue(t, out bool known))
+                    return !known;
+            }
+            bool may = MayDescend(t);
+            lock (DescendCache)
+                DescendCache[t] = may;
+            return !may;
         }
+
+        // Namespaces whose objects hold no screen and wrap native state.
+        private static readonly string[] ClosedNamespaces =
+        {
+            "System.Reflection", "System.Runtime.InteropServices", "System.Runtime.Loader", "System.Globalization",
+            "System.Text", "System.Resources", "System.IO", "System.Net", "System.Security",
+            "System.Diagnostics", "Internal", "Interop", "Microsoft.Win32",
+        };
+
+        private static bool MayDescend(Type t)
+        {
+            string ns = t.Namespace ?? "";
+            string full = t.FullName ?? t.Name;
+            if (full.Contains("ConditionalWeakTable") || full.Contains("DependentHandle") ||
+                full.Contains("Ephemeron") || full.Contains("WeakReference") || full.Contains("GCHandle"))
+                return false;
+            if (typeof(System.Threading.Thread).IsAssignableFrom(t) || typeof(Type).IsAssignableFrom(t) ||
+                typeof(System.Runtime.InteropServices.SafeHandle).IsAssignableFrom(t))
+                return false;
+            // the database model holds thousands of objects and never an activity
+            if (ns.StartsWith("KeePassLib", StringComparison.Ordinal))
+                return false;
+            if (t.IsArray)
+                return MayDescendElement(t.GetElementType());
+            foreach (string closed in ClosedNamespaces)
+                if (ns == closed || ns.StartsWith(closed + ".", StringComparison.Ordinal))
+                    return false;
+            // Since +007 everything else is open. The narrower fence of +003 let the search see only the
+            // app's own objects, and the heap dump of 2026-12-14 showed the holder to be a C# root that
+            // such a search cannot reach — so the statics of every library are roots now, and the walk
+            // has to be able to follow what they hold.
+            return true;
+        }
+
+        /// <summary>
+        /// Reading a static field runs its type's initialiser if that has not run yet. A type without
+        /// one is always safe to read. With one, the types that bind a Java class are left alone (their
+        /// initialisers look the Java class up), and so are the closed namespaces.
+        /// </summary>
+        private static bool MayReadStatics(Type t)
+        {
+            if (t.IsInterface || t.IsEnum || t.ContainsGenericParameters)
+                return false;
+            ConstructorInfo init;
+            try { init = t.TypeInitializer; }
+            catch (Exception) { return false; }
+            if (init == null)
+                return true;
+            if (typeof(Java.Interop.IJavaPeerable).IsAssignableFrom(t))
+                return false;
+            string ns = t.Namespace ?? "";
+            foreach (string closed in ClosedNamespaces)
+                if (ns == closed || ns.StartsWith(closed + ".", StringComparison.Ordinal))
+                    return false;
+            return !ns.StartsWith("System.Runtime.Intrinsics", StringComparison.Ordinal) &&
+                   !ns.StartsWith("System.Numerics", StringComparison.Ordinal);
+        }
+
+        private static bool MayDescendElement(Type e)
+        {
+            if (e == null || IsLeaf(e))
+                return false;
+            // an array of anything the fence may not rule out by its declared type: decided per element
+            if (e == typeof(object) || e.IsInterface || e.IsAbstract)
+                return true;
+            return MayDescend(e);
+        }
+
 
         // Roots in the order a reader wants them: a static field or a runtime queue is a holder for
         // certain; an Android-held callback is one only if Android still holds it; a view listener is
         // nearly always the screen's own and is listed last.
-        private const int RankStatic = 0, RankRuntime = 1, RankLive = 2, RankLeaked = 3, RankPeer = 4, RankViewPeer = 5;
+        private const int RankStatic = 0, RankLibrary = 1, RankRuntime = 2, RankLive = 3, RankLeaked = 4, RankPeer = 5, RankViewPeer = 6;
 
         private static readonly string[] RuntimeRootTypes =
         {
@@ -341,13 +601,13 @@ namespace keepass2android
             "Java.Lang.Thread+RunnableImplementor", "Android.App.SyncContext",
         };
 
-        private IEnumerable<string> FindHolders(List<Tracked> targets)
+        private IEnumerable<string> FindHolders(List<KeyValuePair<object, string>> targets,
+                                                List<KeyValuePair<object, string>> screens)
         {
             var cmp = ReferenceEqualityComparer.Instance;
             var targetNames = new Dictionary<object, string>(cmp);
             foreach (var t in targets)
-                if (t.Ref.TryGetTarget(out var a))
-                    targetNames[a] = t.Name;
+                targetNames[t.Key] = t.Value;
 
             var rootLabel = new Dictionary<object, string>(cmp);
             var rootRank = new Dictionary<object, int>(cmp);
@@ -422,8 +682,49 @@ namespace keepass2android
                 foreach (var type in types)
                     AddStatics(type, "static ", RankStatic);
             }
-            // roots 2: the runtime's timers and queued work, and Android's posted runnables. Only these
-            // named types: reading every static field of the runtime would run thousands of initialisers.
+            // roots 1b: the static fields of every other loaded library — the runtime's, the Android
+            // binding's, AndroidX's. What holds a screen there is not ours, but only so can it be named.
+            int libraryTypes = 0;
+            bool libraryCut = false;
+            int rootsBefore = rootLabel.Count;
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (libraryCut)
+                    break;
+                string an;
+                try
+                {
+                    if (asm.IsDynamic)
+                        continue;
+                    an = asm.GetName().Name ?? "";
+                }
+                catch (Exception) { continue; }
+                if (an.StartsWith("keepass2android", StringComparison.OrdinalIgnoreCase) ||
+                    an.StartsWith("Kp2a", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                Type[] types;
+                try { types = asm.GetTypes(); }
+                catch (ReflectionTypeLoadException e) { types = e.Types.Where(x => x != null).ToArray(); }
+                catch (Exception) { continue; }
+                foreach (var type in types)
+                {
+                    if (sw.ElapsedMilliseconds > MaxLibraryRootsMs)
+                    {
+                        libraryCut = true;
+                        break;
+                    }
+                    bool read;
+                    try { read = MayReadStatics(type); }
+                    catch (Exception) { read = false; }
+                    if (!read)
+                        continue;
+                    libraryTypes++;
+                    AddStatics(type, "library " + an + ": ", RankLibrary);
+                }
+            }
+            int libraryRoots = rootLabel.Count - rootsBefore;
+            // roots 2: the runtime's timers and queued work, and Android's posted runnables, by name —
+            // most of them have an initialiser in a closed namespace and are not read above.
             foreach (string name in RuntimeRootTypes)
             {
                 try { AddStatics(typeof(object).Assembly.GetType(name, false), "runtime ", RankRuntime); }
@@ -435,15 +736,9 @@ namespace keepass2android
                 catch (Exception) { }
             }
             // roots 3: the activities that are still alive, and the leaked ones already reported
-            foreach (var t in _tracked)
-            {
-                if (!t.Ref.TryGetTarget(out var a))
-                    continue;
-                if (t.Destroyed == null)
-                    AddRoot(a, "live " + t.Name, RankLive);
-                else
-                    AddRoot(a, "leaked " + t.Name, RankLeaked);
-            }
+            foreach (var screen in screens)
+                AddRoot(screen.Key, screen.Value,
+                        screen.Value.StartsWith("live ", StringComparison.Ordinal) ? RankLive : RankLeaked);
             // roots 4: every C# object that has a Java side. Android keeps such an object alive for as
             // long as it holds the Java side — a registered receiver, a posted runnable, a listener.
             int peerCount = 0;
@@ -453,7 +748,8 @@ namespace keepass2android
                 {
                     if (info.SurfacedPeer == null || !info.SurfacedPeer.TryGetTarget(out var peer) || peer == null)
                         continue;
-                    if (ReferenceEquals(peer, this))
+                    if (ReferenceEquals(peer, this) || ReferenceEquals(peer, _checkRunnable) ||
+                        ReferenceEquals(peer, _tidyRunnable))
                         continue;
                     peerCount++;
                     string ns = peer.GetType().Namespace ?? "";
@@ -474,9 +770,10 @@ namespace keepass2android
 
             int nodes = 0;
             bool truncated = false;
+            var walk = Stopwatch.StartNew();
             while (queue.Count > 0)
             {
-                if (++nodes > MaxNodes || sw.ElapsedMilliseconds > MaxWalkMs)
+                if (++nodes > MaxNodes || walk.ElapsedMilliseconds > MaxWalkMs)
                 {
                     truncated = true;
                     break;
@@ -570,6 +867,7 @@ namespace keepass2android
                                   ? "view listeners" : "lower in this order"));
             }
             lines.Add("search: " + nodes + " objects, " + edges + " references, " + peerCount + " java-held, " +
+                      libraryRoots + " library statics of " + libraryTypes + " types" + (libraryCut ? " (cut short)" : "") + ", " +
                       sw.ElapsedMilliseconds + " ms" + (truncated ? ", truncated" : ""));
             return lines;
         }
@@ -602,10 +900,13 @@ namespace keepass2android
                 System.IO.Directory.CreateDirectory(dir);
                 var now = DateTime.Now;
                 string path = System.IO.Path.Combine(dir, "kagiango-leaks_" + now.ToString("yyyy-MM-dd") + ".txt");
-                var info = new System.IO.FileInfo(path);
-                if (info.Exists && info.Length > MaxDayBytes)
-                    return;
-                System.IO.File.AppendAllText(path, now.ToString("yyyy-MM-dd HH:mm:ss") + " " + line + "\n");
+                lock (_writeLock)
+                {
+                    var info = new System.IO.FileInfo(path);
+                    if (info.Exists && info.Length > MaxDayBytes)
+                        return;
+                    System.IO.File.AppendAllText(path, now.ToString("yyyy-MM-dd HH:mm:ss") + " " + line + "\n");
+                }
             }
             catch (Exception)
             {
@@ -618,6 +919,8 @@ namespace keepass2android
         public void OnActivitySaveInstanceState(Activity activity, Bundle outState) { }
         public void OnActivityStarted(Activity activity)
         {
+            if (_tidyRunnable != null)
+                _handler.RemoveCallbacks(_tidyRunnable);
             if (_started++ == 0)
                 Note("foreground");
         }
@@ -625,7 +928,14 @@ namespace keepass2android
         {
             _started = Math.Max(0, _started - 1);
             if (_started == 0)
+            {
                 Note("background");
+                if (_tidyRunnable != null)
+                {
+                    _handler.RemoveCallbacks(_tidyRunnable);
+                    _handler.PostDelayed(_tidyRunnable, TidyDelayMs);
+                }
+            }
         }
     }
 }

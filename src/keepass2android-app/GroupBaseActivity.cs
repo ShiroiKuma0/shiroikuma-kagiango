@@ -280,6 +280,17 @@ namespace keepass2android
     private IMenuItem searchItem;
     private IMenuItem searchItemDummy;
     private bool isPaused;
+    // Fork: the TOTP countdown and the check for pending syncs are timed callbacks on the main thread,
+    // taken off again on pause. Upstream ran both as loops on worker threads, every second and every
+    // twenty seconds, with the screen in hand. The heap dump of 2026-12-14 showed three group screens
+    // closed by the lock that nothing on the Java side and no field on the C# side held: what is left
+    // is a parked worker thread whose stack still carries a pointer to the screen, which the collector
+    // honours. No worker thread touches the screen now.
+    private Handler _loopHandler;
+    private Java.Lang.Runnable _totpTick;
+    private Java.Lang.Runnable _syncTick;
+    private const long TotpTickMs = 1000;
+    private const long SyncTickMs = 20000;
     private UpdateGroupBaseActivityBroadcastReceiver _dataUpdatedIntentReceiver;
 
     protected override void OnResume()
@@ -313,61 +324,81 @@ namespace keepass2android
       SetSearchItemVisibility();
 
       isPaused = false;
-      System.Threading.Tasks.Task.Run(UpdateTotpCountdown);
       //We currently only trigger background syncs in group activity. This avoids complex situations like triggering syncs while having pending syncs also within SelectCurrentDbActivity etc.
-      System.Threading.Tasks.Task.Run(TriggerBackgroundSyncIfNeeded);
-    }
-    private async Task UpdateTotpCountdown()
-    {
-
-      while (!isPaused)
-      {
-        RunOnUiThread(() =>
-        {
-          var listView = FragmentManager?.FindFragmentById<GroupListFragment>(Resource.Id.list_fragment)
-                      ?.ListView;
-          if (listView != null)
-          {
-            int count = listView.Count;
-            for (int i = 0; i < count; i++)
-            {
-              var item = listView.GetChildAt(i);
-              if (item is PwEntryView)
-              {
-                var entryView = (PwEntryView)item;
-                entryView.UpdateTotp();
-
-              }
-            }
-          }
-        });
-
-
-        await Task.Delay(1000);
-      }
+      StartResumeLoops();
     }
 
-    private async Task TriggerBackgroundSyncIfNeeded()
+    private void StartResumeLoops()
     {
-      while (!isPaused)
+      StopResumeLoops();
+      _loopHandler ??= new Handler(Looper.MainLooper);
+      _totpTick = new Java.Lang.Runnable(() =>
       {
+        if (isPaused || _totpTick == null)
+          return;
         try
         {
-          new SyncUtil(this).TryStartPendingSyncs();
+          UpdateTotpCountdown();
         }
         catch (Exception e)
         {
-          Kp2aLog.Log("Failed to run TriggerBackgroundSyncIfNeeded");
           Kp2aLog.LogUnexpectedError(e);
         }
+        _loopHandler.PostDelayed(_totpTick, TotpTickMs);
+      });
+      _syncTick = new Java.Lang.Runnable(() =>
+      {
+        if (isPaused || _syncTick == null)
+          return;
+        TriggerBackgroundSyncIfNeeded();
+        _loopHandler.PostDelayed(_syncTick, SyncTickMs);
+      });
+      _loopHandler.Post(_totpTick);
+      _loopHandler.Post(_syncTick);
+    }
 
-
-        await Task.Delay(20000);
+    private void StopResumeLoops()
+    {
+      if (_loopHandler != null)
+      {
+        if (_totpTick != null)
+          _loopHandler.RemoveCallbacks(_totpTick);
+        if (_syncTick != null)
+          _loopHandler.RemoveCallbacks(_syncTick);
       }
+      _totpTick = null;
+      _syncTick = null;
+    }
 
-      Kp2aLog.Log("Quit TriggerBackgroundSyncIfNeeded");
+    private void UpdateTotpCountdown()
+    {
+      var listView = FragmentManager?.FindFragmentById<GroupListFragment>(Resource.Id.list_fragment)
+                  ?.ListView;
+      if (listView == null)
+        return;
+      int count = listView.Count;
+      for (int i = 0; i < count; i++)
+      {
+        var item = listView.GetChildAt(i);
+        if (item is PwEntryView)
+        {
+          var entryView = (PwEntryView)item;
+          entryView.UpdateTotp();
+        }
+      }
+    }
 
-
+    private void TriggerBackgroundSyncIfNeeded()
+    {
+      try
+      {
+        new SyncUtil(this).TryStartPendingSyncs();
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("Failed to run TriggerBackgroundSyncIfNeeded");
+        Kp2aLog.LogUnexpectedError(e);
+      }
     }
 
     private void UpdateInfotexts()
@@ -480,6 +511,7 @@ namespace keepass2android
     {
       base.OnPause();
       isPaused = true;
+      StopResumeLoops();
     }
 
 
@@ -1105,19 +1137,22 @@ namespace keepass2android
     class SuggestionListener : Java.Lang.Object, AndroidX.AppCompat.Widget.SearchView.IOnSuggestionListener
     {
       private readonly AndroidX.CursorAdapter.Widget.CursorAdapter _suggestionsAdapter;
-      private readonly GroupBaseActivity _activity;
+      // Fork: weak, so that a listener Android still holds cannot keep a destroyed screen in memory.
+      private readonly WeakReference<GroupBaseActivity> _activityRef;
       private readonly IMenuItem _searchItem;
 
 
       public SuggestionListener(AndroidX.CursorAdapter.Widget.CursorAdapter suggestionsAdapter, GroupBaseActivity activity, IMenuItem searchItem)
       {
         _suggestionsAdapter = suggestionsAdapter;
-        _activity = activity;
+        _activityRef = new WeakReference<GroupBaseActivity>(activity);
         _searchItem = searchItem;
       }
 
       public bool OnSuggestionClick(int position)
       {
+        if (!_activityRef.TryGetTarget(out var _activity))
+          return false;
         var cursor = _suggestionsAdapter.Cursor;
         cursor.MoveToPosition(position);
 
@@ -1135,11 +1170,12 @@ namespace keepass2android
 
     class OnQueryTextListener : Java.Lang.Object, SearchView.IOnQueryTextListener
     {
-      private readonly GroupBaseActivity _activity;
+      // Fork: weak, see SuggestionListener.
+      private readonly WeakReference<GroupBaseActivity> _activityRef;
 
       public OnQueryTextListener(GroupBaseActivity activity)
       {
-        _activity = activity;
+        _activityRef = new WeakReference<GroupBaseActivity>(activity);
       }
 
       public bool OnQueryTextChange(string newText)
@@ -1151,6 +1187,8 @@ namespace keepass2android
       {
         if (String.IsNullOrEmpty(query))
           return false; //let the default happen
+        if (!_activityRef.TryGetTarget(out var _activity))
+          return false;
 
         Intent searchIntent = new Intent(_activity, typeof(search.SearchResults));
         searchIntent.SetAction(Intent.ActionSearch); //currently not necessary to set because SearchResults doesn't care, but let's be as close to the default as possible
@@ -1171,9 +1209,35 @@ namespace keepass2android
         UnregisterReceiver(_dataUpdatedIntentReceiver);
         _dataUpdatedIntentReceiver = null;
       }
+      StopResumeLoops();
+      ReleaseScreenHolders();
 
       base.OnDestroy();
 
+    }
+
+    // Fork: the leak trace of 2026-12-10 named the search listeners, the list adapter and its row views
+    // as what reaches a destroyed screen. Take them off their views here, so that whatever Android keeps
+    // of the search field or of the list no longer leads back to the screen.
+    private void ReleaseScreenHolders()
+    {
+      try
+      {
+        if (searchView != null)
+        {
+          searchView.SetOnSuggestionListener(null);
+          searchView.SetOnQueryTextListener(null);
+          searchView.SuggestionsAdapter?.ChangeCursor(null);
+          searchView = null;
+        }
+        var fragment = FragmentManager?.FindFragmentById<GroupListFragment>(Resource.Id.list_fragment);
+        if (fragment?.View != null)
+          fragment.ListAdapter = null;
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("ReleaseScreenHolders failed: " + e);
+      }
     }
 
     // Fork (白い熊 鍵暗号 UI): tint the FABs and (post-layout) the title row.
@@ -1192,10 +1256,12 @@ namespace keepass2android
     // Fork (白い熊 鍵暗号 UI): opens the theming page on a long-press of the settings cog.
     private class CogLongPressListener : Java.Lang.Object, View.IOnLongClickListener
     {
-      private readonly GroupBaseActivity _activity;
-      public CogLongPressListener(GroupBaseActivity activity) { _activity = activity; }
+      private readonly WeakReference<GroupBaseActivity> _activityRef;
+      public CogLongPressListener(GroupBaseActivity activity) { _activityRef = new WeakReference<GroupBaseActivity>(activity); }
       public bool OnLongClick(View v)
       {
+        if (!_activityRef.TryGetTarget(out var _activity))
+          return false;
         _activity.StartActivity(new Intent(_activity, typeof(ShiroikumaUiActivity)));
         return true;
       }

@@ -398,6 +398,23 @@ namespace keepass2android
       base.OnStop();
     }
 
+    // Fork: the leak trace of 2026-12-10 named the grid's adapter as what reaches this screen after it
+    // was destroyed. Take it off the grid, so that the grid no longer leads back to the screen.
+    protected override void OnDestroy()
+    {
+      try
+      {
+        var gridView = FindViewById<GridView>(Resource.Id.gridview);
+        if (gridView != null)
+          gridView.Adapter = null;
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("SelectCurrentDbActivity: releasing the adapter failed: " + e);
+      }
+      base.OnDestroy();
+    }
+
     private bool GetIocFromViewIntent(Intent intent)
     {
       IOConnectionInfo ioc = new IOConnectionInfo();

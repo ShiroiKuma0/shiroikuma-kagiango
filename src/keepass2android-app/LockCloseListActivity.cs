@@ -86,6 +86,7 @@ namespace keepass2android
       try
       {
         UnregisterReceiver(_intentReceiver);
+        (_intentReceiver as LockCloseActivityBroadcastReceiver)?.Detach();
       }
       catch (Exception ex)
       {
