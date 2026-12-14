@@ -10,7 +10,7 @@ A fork of [keepass2android](https://github.com/PhilippC/keepass2android) with **
 
 Installs **side-by-side** with Keepass2Android (app id `shiroikuma.kagiango`). Built for **arm64-v8a**.
 
-**📥 Latest release: [`1.16-r2+002`](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases)
+**📥 Latest release: [`1.16-r2+007`](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases)
 
 </div>
 
@@ -55,7 +55,7 @@ And the door is honest about what it hands over: its own self-description ends w
 The system biometric prompt renders outside the app and ignores theming — so the fork draws its own black-yellow fingerprint dialog (yellow-traced icon, themed text, accent Cancel), authenticating through the compat fingerprint API against the same Android-keystore cipher. If the device cannot serve the legacy API, it silently falls back to the system prompt, so unlocking always works.
 
 ## 🔍 A leak tracer that names the holder
-Release builds refuse a heap dump, so the app carries its own: switch on **Diagnostics → Leak trace** on the UI page and, a few seconds after any screen closes, it forces a full collection, checks whether that screen is really gone, and if it is not, walks the app's whole object graph to write down **the chain of fields still holding it**. Off by default; it writes plain `.txt` files under the app's own `diag/` directory.
+Switch on **Diagnostics → Leak trace** on the UI page and, a few seconds after any screen closes, the app forces a full collection, checks whether that screen is really gone, and if it is not, walks the object graph — from its own static fields, those of every loaded library, timers and everything Android holds — to write down **the chains of fields still leading to it**. It looks again after 30 seconds, 5 minutes and 20 minutes, and records when a screen is finally let go. The search runs on its own thread and switches itself off if it ever fails to finish. Off by default; it writes plain `.txt` files under the app's own `diag/` directory. Independently of the switch, the app collects once a few minutes after it leaves the front, so closed screens do not linger for hours.
 
 ## 📜 Merged change log
 The change-log dialog shows the fork's own dated entries merged chronologically on top of the upstream history — one themed black-yellow timeline of everything, from upstream 0.7 to the newest fork build.
