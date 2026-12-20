@@ -142,6 +142,12 @@ namespace keepass2android.search
       return true;
     }
 
+    // Fork (白い熊 鍵暗号 UI): this list narrows nothing, so it has no filter head.
+    protected override bool SkHasFilterHead
+    {
+      get { return false; }
+    }
+
     public override bool IsSearchResult
     {
       get { return true; }

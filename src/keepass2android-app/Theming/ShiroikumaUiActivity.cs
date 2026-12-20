@@ -142,6 +142,7 @@ namespace keepass2android
             Roles("menus", Resource.String.sk_sec_menus, Resource.Drawable.baseline_more_vert_24, ThemeSlot.SectionReach, SkSection.Menus),
             Roles("marks", Resource.String.sk_sec_marks, Resource.Drawable.baseline_assignment_add_24, ThemeSlot.SectionControls, SkSection.Marks),
             Roles("lists", Resource.String.sk_sec_lists, Resource.Drawable.baseline_sort_24, ThemeSlot.SectionFrame, SkSection.Lists),
+            Roles("filters", Resource.String.sk_sec_filters, Resource.Drawable.sk_ic_filter, ThemeSlot.SectionControls, SkSection.Filters),
             Roles("fields", Resource.String.sk_sec_fields, Resource.Drawable.baseline_password_24, ThemeSlot.SectionWords, SkSection.Fields),
             Roles("bars", Resource.String.sk_sec_bars, Resource.Drawable.baseline_more_horiz_24, ThemeSlot.SectionFrame, SkSection.Bars),
             Roles("font", Resource.String.sk_sec_font, Resource.Drawable.baseline_label_24, ThemeSlot.SectionWords, SkSection.GlobalFont),
@@ -405,6 +406,12 @@ namespace keepass2android
                 {
                     ThemeConfig.SetString(this, ThemeConfig.SectionOrderKey, "");
                     BuildPage();
+                });
+            AddPillRow(GetString(Resource.String.sk_ui_reset_filter_order), GetString(Resource.String.sk_ui_reset_filter_order_desc), 1,
+                main: false, opens: false, Resource.Drawable.sk_ic_filter, IconRole.Connect, false, () =>
+                {
+                    SkFilterHead.ResetOrder(this);
+                    SkToast.MakeText(this, Resource.String.sk_ui_reset_filter_order_done, ToastLength.Short).Show();
                 });
             AddPillRow(GetString(Resource.String.sk_ui_reset_colours), GetString(Resource.String.sk_ui_reset_colours_desc), 1,
                 main: false, opens: false, Resource.Drawable.baseline_delete_24, IconRole.Delete, true, ConfirmResetColours);

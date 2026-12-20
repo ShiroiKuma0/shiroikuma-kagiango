@@ -426,10 +426,20 @@
         android:layout_above="@id/bottom_bar"
         android:background="#b8b8b8" />
 
+   <!-- Fork (白い熊 鍵暗号 UI): the filter head — search field, filter row, fold-under — built in code
+        (Theming/SkFilterHead.cs). Gone on a screen that has none. -->
+   <LinearLayout
+        android:id="@+id/sk_filter_head"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/group_selection_toolbar"
+        android:orientation="vertical"
+        android:visibility="gone" />
+
    <keepass2android.views.BackgroundOperationContainer
         android:visibility="gone"
      android:id="@+id/background_ops_container"
-     android:layout_below="@id/group_selection_toolbar"
+     android:layout_below="@id/sk_filter_head"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
 

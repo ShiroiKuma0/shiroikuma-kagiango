@@ -310,6 +310,16 @@ namespace keepass2android
       AppTask.SetupGroupBaseActivityButtons(this);
 
       UpdateDbReadOnlyInfo();
+
+      // Fork (白い熊 鍵暗号 UI): the open fold-under scrolls away with the list.
+      try
+      {
+        _filterHead?.AttachList(FragmentManager?.FindFragmentById<GroupListFragment>(Resource.Id.list_fragment)?.ListView);
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("Theme: filter head list failed: " + e);
+      }
       UpdateChildDbInfo();
       UpdateFingerprintInfo();
       UpdateAutofillInfo();
@@ -613,6 +623,7 @@ namespace keepass2android
       var groupToolbar = FindViewById<AndroidX.AppCompat.Widget.Toolbar>(Resource.Id.group_toolbar);
       if (groupToolbar != null)
         SetSupportActionBar(groupToolbar);
+      SkSetUpFilterHead();
       ThemeGroupChrome();
 
 
@@ -1180,6 +1191,9 @@ namespace keepass2android
 
       public bool OnQueryTextChange(string newText)
       {
+        // Fork (白い熊 鍵暗号 UI): the search results narrow as the query is typed.
+        if (_activityRef.TryGetTarget(out var activity))
+          return activity.SkOnSearchTextChanged(newText);
         return false;
       }
 
@@ -1189,6 +1203,9 @@ namespace keepass2android
           return false; //let the default happen
         if (!_activityRef.TryGetTarget(out var _activity))
           return false;
+        // Fork (白い熊 鍵暗号 UI): the search results take a new query in place.
+        if (_activity.SkOnSearchSubmitted(query))
+          return true;
 
         Intent searchIntent = new Intent(_activity, typeof(search.SearchResults));
         searchIntent.SetAction(Intent.ActionSearch); //currently not necessary to set because SearchResults doesn't care, but let's be as close to the default as possible
@@ -1230,6 +1247,7 @@ namespace keepass2android
           searchView.SuggestionsAdapter?.ChangeCursor(null);
           searchView = null;
         }
+        _filterHead?.Release();
         var fragment = FragmentManager?.FindFragmentById<GroupListFragment>(Resource.Id.list_fragment);
         if (fragment?.View != null)
           fragment.ListAdapter = null;
@@ -1237,6 +1255,185 @@ namespace keepass2android
       catch (Exception e)
       {
         Kp2aLog.Log("ReleaseScreenHolders failed: " + e);
+      }
+    }
+
+    // Fork (白い熊 鍵暗号 UI): the filter look (black-yellow-theme skill, "Filters") ------------------
+    protected keepass2android.Theming.SkFilterHead _filterHead;
+
+    /// <summary>False on a screen that narrows nothing (the entries with TOTP).</summary>
+    protected virtual bool SkHasFilterHead
+    {
+      get { return true; }
+    }
+
+    /// <summary>The name the head's open state, size, order and pins are remembered under.</summary>
+    protected virtual string SkFilterScreen
+    {
+      get { return "group"; }
+    }
+
+    /// <summary>The filters pinned to the row until 白い熊 pins others.</summary>
+    protected virtual string[] SkFilterDefaultPins
+    {
+      get { return new string[0]; }
+    }
+
+    // What the title row's ⋮ held; with the filter head it is behind the ⋮ of the search field.
+    private static readonly int[] SkOverflowIds =
+    {
+      Resource.Id.menu_search_advanced, Resource.Id.menu_sync, Resource.Id.menu_work_offline,
+      Resource.Id.menu_work_online, Resource.Id.menu_sort, Resource.Id.menu_open_other_db,
+      Resource.Id.menu_shiroikuma_ui
+    };
+
+    // What stays in the title row, and the sort dialog, which the fold-under replaces.
+    private static readonly int[] SkTitleRowIds =
+    {
+      Resource.Id.menu_search, Resource.Id.menu_search_dummy, Resource.Id.menu_lock,
+      Resource.Id.menu_donate, Resource.Id.menu_app_settings, Resource.Id.menu_sort
+    };
+
+    private void SkSetUpFilterHead()
+    {
+      var root = FindViewById<LinearLayout>(Resource.Id.sk_filter_head);
+      if (root == null || !SkHasFilterHead)
+        return;
+      try
+      {
+        // The round search button goes: the field is always there. What takes its place keeps its
+        // id, so that the code that shows and hides it finds a view.
+        View fab = FindViewById(Resource.Id.fabSearch);
+        if (fab?.Parent is ViewGroup fabParent)
+        {
+          int at = fabParent.IndexOfChild(fab);
+          // The button above it comes down into its place.
+          if (fab.LayoutParameters is ViewGroup.MarginLayoutParams gone &&
+              FindViewById(Resource.Id.fabTotpOverview)?.LayoutParameters is ViewGroup.MarginLayoutParams above)
+            above.BottomMargin = gone.BottomMargin;
+          fabParent.RemoveView(fab);
+          var stand = new View(this) { Id = Resource.Id.fabSearch, Visibility = ViewStates.Gone };
+          fabParent.AddView(stand, at, new ViewGroup.LayoutParams(0, 0));
+        }
+        root.Visibility = ViewStates.Visible;
+        _filterHead = new keepass2android.Theming.SkFilterHead(this, root, SkFilterScreen, SkFilterGroups(),
+          SkFilterDefaultPins, SkOnFilterChanged, SkShowOverflow);
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("Theme: filter head failed: " + e);
+        _filterHead = null;
+        root.Visibility = ViewStates.Gone;
+      }
+    }
+
+    /// <summary>The lines of the fold-under. Every list has "Sort by", as its last line.</summary>
+    protected virtual List<keepass2android.Theming.SkFilterGroup> SkFilterGroups()
+    {
+      return new List<keepass2android.Theming.SkFilterGroup> { SkSortGroup() };
+    }
+
+    protected keepass2android.Theming.SkFilterGroup SkSortGroup()
+    {
+      var manager = new GroupViewSortOrderManager(this);
+      var group = new keepass2android.Theming.SkFilterGroup
+      {
+        Key = "sort",
+        Title = GetString(Resource.String.sk_filter_sort_by),
+        IconRes = Resource.Drawable.baseline_sort_24,
+        Colour = keepass2android.Theming.ThemeSlot.FilterGroupSort,
+        Exclusive = true,
+        FixedLast = true
+      };
+      // The order a fresh installation has: by name, unless the old setting said otherwise.
+      int standard = _prefs.GetBoolean(GetString(Resource.String.sort_key_old), true) ? 1 : 0;
+      int[] labels =
+      {
+        Resource.String.sk_filter_sort_default, Resource.String.sk_filter_sort_name,
+        Resource.String.sk_filter_sort_modified, Resource.String.sk_filter_sort_created
+      };
+      int[] icons =
+      {
+        Resource.Drawable.baseline_sort_24, Resource.Drawable.baseline_label_24,
+        Resource.Drawable.baseline_edit_calendar_24, Resource.Drawable.baseline_date_range_24
+      };
+      for (int i = 0; i < manager.SortOrders.Length; i++)
+      {
+        int index = i;
+        string label = i < labels.Length ? GetString(labels[i]) : GetString(manager.SortOrders[i].ResourceId);
+        group.Items.Add(new keepass2android.Theming.SkFilterItem
+        {
+          Key = "sort" + i,
+          Label = label,
+          IconRes = i < icons.Length ? icons[i] : Resource.Drawable.baseline_sort_24,
+          Default = index == standard,
+          IsOn = () => new GroupViewSortOrderManager(this).GetCurrentSortOrderIndex() == index,
+          Set = on => SkApplySortOrder(on ? index : standard),
+          Explain = GetString(Resource.String.sk_filter_explain_sort, GetString(manager.SortOrders[i].ResourceId))
+        });
+      }
+      return group;
+    }
+
+    /// <summary>What the sort dialog did on a choice, without the dialog.</summary>
+    private void SkApplySortOrder(int index)
+    {
+      var manager = new GroupViewSortOrderManager(this);
+      if (manager.GetCurrentSortOrderIndex() == index)
+        return;
+      manager.SetNewSortOrder(index);
+      App.Kp2a.MarkAllGroupsAsDirty();
+      if (Group != null)
+        App.Kp2a.DirtyGroups.Remove(Group);
+      try
+      {
+        ListAdapter?.NotifyDataSetChanged();
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("Theme: sort refresh failed: " + e);
+      }
+    }
+
+    /// <summary>A filter was switched. The sort order has already been applied by then.</summary>
+    protected virtual void SkOnFilterChanged()
+    {
+    }
+
+    /// <summary>The query in the search field changed. True = handled here, no suggestions.</summary>
+    protected virtual bool SkOnSearchTextChanged(string text)
+    {
+      return false;
+    }
+
+    /// <summary>A query was submitted. True = handled here, no new search results screen.</summary>
+    protected virtual bool SkOnSearchSubmitted(string query)
+    {
+      return false;
+    }
+
+    /// <summary>The menu behind the ⋮ of the search field: what the title row's ⋮ held.</summary>
+    private void SkShowOverflow(View anchor)
+    {
+      try
+      {
+        var popup = new AndroidX.AppCompat.Widget.PopupMenu(this, anchor);
+        MenuInflater.Inflate(Resource.Menu.group, popup.Menu);
+        foreach (int id in SkTitleRowIds)
+          popup.Menu.RemoveItem(id);
+        _syncItem = popup.Menu.FindItem(Resource.Id.menu_sync);
+        _offlineItem = popup.Menu.FindItem(Resource.Id.menu_work_offline);
+        _onlineItem = popup.Menu.FindItem(Resource.Id.menu_work_online);
+        UpdateOfflineModeMenu();
+        popup.MenuItemClick += (sender, args) =>
+        {
+          args.Handled = OnOptionsItemSelected(args.Item);
+        };
+        keepass2android.Theming.SkMenuPills.Show(popup, anchor);
+      }
+      catch (Exception e)
+      {
+        Kp2aLog.Log("Theme: filter head menu failed: " + e);
       }
     }
 
@@ -1272,6 +1469,10 @@ namespace keepass2android
 
       MenuInflater inflater = MenuInflater;
       inflater.Inflate(Resource.Menu.group, menu);
+      // Fork (白い熊 鍵暗号 UI): with the filter head, what was behind the title row's ⋮ is behind the ⋮ of the search field.
+      if (_filterHead != null)
+        foreach (int id in SkOverflowIds)
+          menu.RemoveItem(id);
 
       // Fork (白い熊 鍵暗号 UI): long-press the settings cog to open the theming page (normal tap = settings).
       Window.DecorView.Post(() =>
@@ -1304,7 +1505,8 @@ namespace keepass2android
 
       var view = searchItem.ActionView;
 
-      searchView = view.JavaCast<SearchView>();
+      // Fork (白い熊 鍵暗号 UI): the search field of the filter head is the search view; it is always there.
+      searchView = _filterHead?.SearchView ?? view.JavaCast<SearchView>();
 
       searchView.SetSearchableInfo(searchManager.GetSearchableInfo(ComponentName));
       searchView.SetOnSuggestionListener(new SuggestionListener(searchView.SuggestionsAdapter, this, searchItem));
@@ -1317,9 +1519,12 @@ namespace keepass2android
         searchView.PostDelayed(ActivateSearchView, 500);
       }
 
-      ActionBar.LayoutParams lparams = new ActionBar.LayoutParams(ActionBar.LayoutParams.MatchParent,
-          ActionBar.LayoutParams.MatchParent);
-      searchView.LayoutParameters = lparams;
+      if (_filterHead == null)
+      {
+        ActionBar.LayoutParams lparams = new ActionBar.LayoutParams(ActionBar.LayoutParams.MatchParent,
+            ActionBar.LayoutParams.MatchParent);
+        searchView.LayoutParameters = lparams;
+      }
 
 
       _syncItem = menu.FindItem(Resource.Id.menu_sync);
@@ -1339,6 +1544,13 @@ namespace keepass2android
     {
       if ((searchItem == null) || (searchItemDummy == null))
         return;
+      // Fork (白い熊 鍵暗号 UI): no magnifier in the title row while the search field is always visible.
+      if (_filterHead != null)
+      {
+        searchItem.SetVisible(false);
+        searchItemDummy.SetVisible(false);
+        return;
+      }
       if (Build.Manufacturer.ToLowerInvariant() == "samsung" && ((int)Build.VERSION.SdkInt >= 28) && (IsKp2aKeyboardActive()) && !hasCalledOtherActivity)
       {
         searchItem.SetVisible(false);

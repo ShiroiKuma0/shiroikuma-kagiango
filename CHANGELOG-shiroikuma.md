@@ -6,6 +6,22 @@ release newly brings from upstream. Upstream keeps no changelog file; its notes 
 `ChangeLog_<X_Y>` of its strings. The fork's entries of the in-app change log are generated from the
 `### 白い熊 鍵暗号` parts of this file when the app is built (`build-scripts/fork-changelog.py`).
 
+## 1.16-r2+008 — 2026-12-20
+
+### 白い熊 鍵暗号
+
+#### Filters — one look for the group screen and the search results
+- **The search field is always there**, under the title row of every group and of the search results — no longer behind the magnifier. The round search button is gone with it, and what the title row’s ⋮ held is behind the ⋮ inside the field.
+- **Search results: the query is in the field, with the count** — found and all entries, as “214 / 1,832” — and the list narrows while the query is typed. The title is “Search results” alone.
+- **Under the field, the filter row** shows what is on as tokens, each with a ✕ that switches it off; while nothing is on, it shows the pinned filters as thin chips. The round button at its right, with the number of things that are on, opens the fold-under.
+- **The fold-under** has one line per group: “Show only” (Exclude expired), “Search in” (name, URL, user name, password, notes, other fields, tags, group name) and “Sort by” on the search results; “Sort by” alone on a group. “All” in its foot shows every chip at once, “Less” one line per group; “Clear” and the ✕ beside the count switch everything back. It stays open until it is folded, also after the app was closed, and scrolls away with the list.
+- **The sort order is chosen there**, as a chip; the dialog “Sort by…” of the menu is gone. A sort order other than by name is a token in the row.
+- **A search from the “Advanced Search” form sets these filters**; “Regular expression” and “Case sensitive” stay on the form and show as tokens while they are on.
+- **No search results** is a line under the filters, not a screen of its own, so that a filter can be switched back.
+- A chip that is on has a 3 dp frame in its group’s colour, bold text and a soft glow, never a fill. Held and dragged, a chip moves within its group, a group by its heading; carried up into the row, a chip is pinned. Held and let go, it says what it does.
+- The UI page has a section “Filters” with a colour for every part, and “Reset filter order” under Maintenance. Order, pins and open state travel in the export.
+- Not used, because they have no meaning here: the share bar (entries do not fall into exclusive states) and 族 (no screen lists apps). The entries with TOTP keep their title row as it was.
+
 ## 1.16-r2+007 — 2026-12-14
 
 ### 白い熊 鍵暗号
