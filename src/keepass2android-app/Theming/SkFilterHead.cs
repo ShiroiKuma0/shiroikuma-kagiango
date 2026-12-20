@@ -64,6 +64,95 @@ namespace keepass2android.Theming
     }
 
     /// <summary>
+    /// The measures of the filter look, as roles of the UI page's section "Filters": the frames off
+    /// and on, the glow, the badge and the fold-under's corner. Stored under "theme_ui_measure_" in
+    /// hundredths, so that they travel in the export with the colours; nothing stored = the default.
+    /// No share bar in this app, so no bar height and no dimming.
+    /// </summary>
+    public static class SkFilterMeasures
+    {
+        public sealed class Measure
+        {
+            public string Key;
+            public int LabelRes;
+            public float Default;
+            public float[] Choices;
+            public string Unit;
+        }
+
+        public static readonly Measure FrameOff = new Measure
+        {
+            Key = "filter_frame_off", LabelRes = Resource.String.sk_measure_filter_frame_off,
+            Default = SkPills.RegularStrokeDp, Choices = new[] { 0.75f, 1f, 1.25f, 1.5f, 2f }, Unit = "dp"
+        };
+
+        public static readonly Measure FrameOn = new Measure
+        {
+            Key = "filter_frame_on", LabelRes = Resource.String.sk_measure_filter_frame_on,
+            Default = SkPills.MainStrokeDp, Choices = new[] { 2f, 2.5f, 3f, 3.5f, 4f }, Unit = "dp"
+        };
+
+        public static readonly Measure GlowWidth = new Measure
+        {
+            Key = "filter_glow_width", LabelRes = Resource.String.sk_measure_filter_glow_width,
+            Default = 3f, Choices = new[] { 0f, 1.5f, 3f, 4.5f, 6f }, Unit = "dp"
+        };
+
+        public static readonly Measure GlowStrength = new Measure
+        {
+            Key = "filter_glow_strength", LabelRes = Resource.String.sk_measure_filter_glow_strength,
+            Default = 100f, Choices = new[] { 50f, 75f, 100f, 150f, 200f }, Unit = "%"
+        };
+
+        public static readonly Measure BadgeSize = new Measure
+        {
+            Key = "filter_badge_size", LabelRes = Resource.String.sk_measure_filter_badge_size,
+            Default = 16f, Choices = new[] { 12f, 14f, 16f, 18f, 20f, 24f }, Unit = "dp"
+        };
+
+        public static readonly Measure BadgeText = new Measure
+        {
+            Key = "filter_badge_text", LabelRes = Resource.String.sk_measure_filter_badge_text,
+            Default = 10f, Choices = new[] { 8f, 9f, 10f, 11f, 12f, 14f }, Unit = "sp"
+        };
+
+        public static readonly Measure PanelRadius = new Measure
+        {
+            Key = "filter_panel_radius", LabelRes = Resource.String.sk_measure_filter_panel_radius,
+            Default = 14f, Choices = new[] { 0f, 8f, 10f, 14f, 18f, 24f }, Unit = "dp"
+        };
+
+        public static readonly Measure[] All = { FrameOff, FrameOn, GlowWidth, GlowStrength, BadgeSize, BadgeText, PanelRadius };
+
+        private static string PrefKey(Measure m) => "theme_ui_measure_" + m.Key;
+
+        public static float Get(Context ctx, Measure m)
+        {
+            var prefs = PreferenceManager.GetDefaultSharedPreferences(ctx);
+            int stored = prefs.GetInt(PrefKey(m), int.MinValue);
+            return stored == int.MinValue ? m.Default : stored / 100f;
+        }
+
+        public static bool IsSet(Context ctx, Measure m) =>
+            PreferenceManager.GetDefaultSharedPreferences(ctx).Contains(PrefKey(m));
+
+        /// <summary>Stores a value, or with null takes it away (the default). Open screens are built again on resume.</summary>
+        public static void Set(Context ctx, Measure m, float? value)
+        {
+            var edit = PreferenceManager.GetDefaultSharedPreferences(ctx).Edit();
+            if (value.HasValue)
+                edit.PutInt(PrefKey(m), (int)Math.Round(value.Value * 100f));
+            else
+                edit.Remove(PrefKey(m));
+            edit.Apply();
+            SkPalette.Changed();
+        }
+
+        public static string Format(Measure m, float value) =>
+            value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (m.Unit == "%" ? " %" : " " + m.Unit);
+    }
+
+    /// <summary>
     /// The filter look of the black-yellow theme (skill, "Filters — one look for every list that is
     /// narrowed"), as far as it has a meaning in this app: the search field that is always there,
     /// with the count, the ✕ that clears every filter and the ⋮; the filter row with what is on as
@@ -324,7 +413,8 @@ namespace keepass2android.Theming
             var iconParams = new FrameLayout.LayoutParams(Dp(34), Dp(34), GravityFlags.Center);
             fold.AddView(_foldIcon, iconParams);
             _badge = new TextView(_act);
-            _badge.SetTextSize(Android.Util.ComplexUnitType.Sp, 10);
+            _badge.SetTextSize(Android.Util.ComplexUnitType.Sp, SkFilterMeasures.Get(_act, SkFilterMeasures.BadgeText));
+            _badge.SetIncludeFontPadding(false);
             _badge.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
             _badge.Gravity = GravityFlags.Center;
             _badge.SetTextColor(C(ThemeSlot.FilterBadgeText));
@@ -332,7 +422,8 @@ namespace keepass2android.Theming
             badgeGround.SetShape(ShapeType.Oval);
             badgeGround.SetColor(C(ThemeSlot.FilterBadgeGround));
             _badge.Background = badgeGround;
-            fold.AddView(_badge, new FrameLayout.LayoutParams(Dp(16), Dp(16), GravityFlags.Top | GravityFlags.Right));
+            float badge = SkFilterMeasures.Get(_act, SkFilterMeasures.BadgeSize);
+            fold.AddView(_badge, new FrameLayout.LayoutParams(Dp(badge), Dp(badge), GravityFlags.Top | GravityFlags.Right));
             fold.ContentDescription = _act.GetString(Resource.String.sk_filter_fold);
             fold.Click += (s, e) =>
             {
@@ -349,7 +440,8 @@ namespace keepass2android.Theming
         private void BuildPanel()
         {
             _panel = new LinearLayout(_act) { Orientation = Orientation.Vertical };
-            _panel.Background = SkPills.Panel(_act, C(ThemeSlot.FilterPanelGround), C(ThemeSlot.FilterPanelFrame), 14, SkPills.RegularStrokeDp);
+            _panel.Background = SkPills.Panel(_act, C(ThemeSlot.FilterPanelGround), C(ThemeSlot.FilterPanelFrame),
+                SkFilterMeasures.Get(_act, SkFilterMeasures.PanelRadius), SkFilterMeasures.Get(_act, SkFilterMeasures.FrameOff));
             _panel.SetPadding(Dp(8), Dp(6), Dp(8), Dp(6));
 
             _lines = new LinearLayout(_act) { Orientation = Orientation.Vertical };
@@ -471,6 +563,7 @@ namespace keepass2android.Theming
                 if (!group.FixedLast)
                 {
                     SkFilterGroup dragged = group;
+                    heading.HapticFeedbackEnabled = false;
                     heading.LongClick += (s, e) =>
                     {
                         StartDrag(heading, new DragInfo { Kind = Kind.Heading, Group = dragged, View = line, Origin = _lines });
@@ -580,6 +673,7 @@ namespace keepass2android.Theming
             };
             if (kind != Kind.Token)
             {
+                chip.HapticFeedbackEnabled = false;
                 chip.LongClick += (s, e) =>
                 {
                     StartDrag(chip, new DragInfo { Kind = kind, Item = item, Group = group, View = chip, Origin = chip.Parent as View });
@@ -754,8 +848,26 @@ namespace keepass2android.Theming
             public View LastTarget;
         }
 
+        /// <summary>
+        /// A held chip or heading is ready to move: one short tick, the system's long-press haptic
+        /// (black-yellow theme, "Filters" → "Dragging"). The view's own automatic tick is switched
+        /// off where the long press is set up, so that this is the only one.
+        /// </summary>
+        private static void Tick(View view)
+        {
+            try
+            {
+                view.PerformHapticFeedback(FeedbackConstants.LongPress, FeedbackFlags.IgnoreViewSetting);
+            }
+            catch (Exception e)
+            {
+                Kp2aLog.Log("Theme: filter drag haptic failed: " + e);
+            }
+        }
+
         private void StartDrag(View view, DragInfo info)
         {
+            Tick(view);
             var shadow = new View.DragShadowBuilder(view);
             var clip = ClipData.NewPlainText("", "");
 #pragma warning disable CA1416, CA1422
@@ -969,7 +1081,7 @@ namespace keepass2android.Theming
         private readonly Color _colour;
         private readonly bool _on;
         private readonly bool _oval;
-        private readonly float _thin, _thick, _pad;
+        private readonly float _thin, _thick, _pad, _glow, _strength;
 
         public SkChipDrawable(Context ctx, Color colour, bool on, bool oval)
         {
@@ -977,9 +1089,12 @@ namespace keepass2android.Theming
             _colour = colour;
             _on = on;
             _oval = oval;
-            _thin = SkPills.RegularStrokeDp * d;
-            _thick = SkPills.MainStrokeDp * d;
-            _pad = 3f * d;
+            _thin = SkFilterMeasures.Get(ctx, SkFilterMeasures.FrameOff) * d;
+            _thick = SkFilterMeasures.Get(ctx, SkFilterMeasures.FrameOn) * d;
+            _glow = SkFilterMeasures.Get(ctx, SkFilterMeasures.GlowWidth) * d;
+            _strength = SkFilterMeasures.Get(ctx, SkFilterMeasures.GlowStrength) / 100f;
+            // The frame sits this far inside the bounds, so that the glow is never cut off.
+            _pad = Math.Max(3f * d, _glow);
             _paint.SetStyle(Paint.Style.Stroke);
         }
 
@@ -990,12 +1105,13 @@ namespace keepass2android.Theming
             float inset = _pad + stroke / 2f;
             var rect = new RectF(b.Left + inset, b.Top + inset, b.Right - inset, b.Bottom - inset);
             float radius = rect.Height() / 2f;
-            if (_on)
+            if (_on && _glow > 0f && _strength > 0f)
             {
                 for (int ring = 3; ring >= 1; ring--)
                 {
-                    _paint.StrokeWidth = stroke + ring * _pad * 2f / 3f;
-                    _paint.Color = new Color(_colour.R, _colour.G, _colour.B, (byte)(26 + (3 - ring) * 22));
+                    _paint.StrokeWidth = stroke + ring * _glow * 2f / 3f;
+                    int alpha = (int)Math.Round((26 + (3 - ring) * 22) * _strength);
+                    _paint.Color = new Color(_colour.R, _colour.G, _colour.B, (byte)Math.Min(255, alpha));
                     DrawShape(canvas, rect, radius);
                 }
             }

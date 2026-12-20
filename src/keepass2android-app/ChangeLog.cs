@@ -48,6 +48,9 @@ namespace keepass2android
       List<string> changeLog = new List<string>{
         BuildChangelogString(ctx, new List<int>{Resource.Array.ChangeLog_1_16}, "1.16"),
                 // Fork (白い熊 鍵暗号): BEGIN generated from CHANGELOG-shiroikuma.md by build-scripts/fork-changelog.py — do not edit by hand
+                BuildForkChangelogString("1.16-r2+009", "2026-12-20", new[]{
+                    "A short vibration when a held filter chip or group heading is ready to move — the system’s long-press tick, once, when the drag starts. A plain tap does not vibrate, nor does the explanation that opens when a held chip is let go without moving.",
+                    "The measures of the filter look are settings of the UI page, under “Measures” in the section “Filters”: the frame of a chip that is off (1.25 dp) and that is on (3 dp), the glow’s width (3 dp) and strength (100 %), the badge’s size (16 dp) and its number (10 sp), and the fold-under’s corner radius (14 dp). Each list offers “Default” first. They travel in the export with the colours."}),
                 BuildForkChangelogString("1.16-r2+008", "2026-12-20", new[]{
                     "The search field is always there, under the title row of every group and of the search results — no longer behind the magnifier. The round search button is gone with it, and what the title row’s ⋮ held is behind the ⋮ inside the field.",
                     "Search results: the query is in the field, with the count — found and all entries, as “214 / 1,832” — and the list narrows while the query is typed. The title is “Search results” alone.",

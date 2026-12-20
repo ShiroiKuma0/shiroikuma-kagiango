@@ -122,6 +122,15 @@
   <string name="theme_role_filter_group_sort">グループ「並べ替え」</string>
   <string name="theme_role_filter_expired">「期限切れを除く」</string>
   <string name="theme_role_filter_mode">検索モードのトークン</string>
+  <string name="sk_measure_subgroup">寸法</string>
+  <string name="sk_measure_default_value">既定（%1$s）</string>
+  <string name="sk_measure_filter_frame_off">オフのチップの枠の太さ</string>
+  <string name="sk_measure_filter_frame_on">オンのチップの枠の太さ</string>
+  <string name="sk_measure_filter_glow_width">光彩の幅</string>
+  <string name="sk_measure_filter_glow_strength">光彩の強さ</string>
+  <string name="sk_measure_filter_badge_size">バッジの大きさ</string>
+  <string name="sk_measure_filter_badge_text">バッジの数字の大きさ</string>
+  <string name="sk_measure_filter_panel_radius">絞り込みパネルの角の丸み</string>
   <string name="sk_ui_reset_filter_order">絞り込みの並び順を元に戻す</string>
   <string name="sk_ui_reset_filter_order_desc">すべての画面で、チップ・グループの並び順と固定した絞り込みを最初の状態に戻します</string>
   <string name="sk_ui_reset_filter_order_done">絞り込みの並び順を元に戻しました。</string>

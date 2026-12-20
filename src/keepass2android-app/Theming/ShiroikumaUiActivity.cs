@@ -142,7 +142,11 @@ namespace keepass2android
             Roles("menus", Resource.String.sk_sec_menus, Resource.Drawable.baseline_more_vert_24, ThemeSlot.SectionReach, SkSection.Menus),
             Roles("marks", Resource.String.sk_sec_marks, Resource.Drawable.baseline_assignment_add_24, ThemeSlot.SectionControls, SkSection.Marks),
             Roles("lists", Resource.String.sk_sec_lists, Resource.Drawable.baseline_sort_24, ThemeSlot.SectionFrame, SkSection.Lists),
-            Roles("filters", Resource.String.sk_sec_filters, Resource.Drawable.sk_ic_filter, ThemeSlot.SectionControls, SkSection.Filters),
+            Sec("filters", Resource.String.sk_sec_filters, Resource.Drawable.sk_ic_filter, ThemeSlot.SectionControls, () =>
+            {
+                AddRoles(SkSection.Filters);
+                AddFilterMeasures();
+            }),
             Roles("fields", Resource.String.sk_sec_fields, Resource.Drawable.baseline_password_24, ThemeSlot.SectionWords, SkSection.Fields),
             Roles("bars", Resource.String.sk_sec_bars, Resource.Drawable.baseline_more_horiz_24, ThemeSlot.SectionFrame, SkSection.Bars),
             Roles("font", Resource.String.sk_sec_font, Resource.Drawable.baseline_label_24, ThemeSlot.SectionWords, SkSection.GlobalFont),
@@ -380,6 +384,45 @@ namespace keepass2android
                 }
                 AddSlot(info.Slot, 1);
             }
+        }
+
+        /// <summary>
+        /// The measures of the filter look (frames, glow, badge, the fold-under's corner), one value
+        /// row each under a sub-heading of the section "Filters". The list of a row offers "Default"
+        /// first, which takes the stored value away.
+        /// </summary>
+        private void AddFilterMeasures()
+        {
+            AddSubgroup(Resource.String.sk_measure_subgroup, 1);
+            foreach (var measure in SkFilterMeasures.All)
+            {
+                SkFilterMeasures.Measure m = measure;
+                TextView value = null;
+                Action refresh = () =>
+                {
+                    string shown = SkFilterMeasures.Format(m, SkFilterMeasures.Get(this, m));
+                    value.Text = SkFilterMeasures.IsSet(this, m) ? shown : GetString(Resource.String.sk_measure_default_value, shown);
+                };
+                AddValueRow(m.LabelRes, 1, () => OpenMeasurePicker(m, refresh), out value, Resource.Drawable.baseline_sort_24);
+                refresh();
+            }
+        }
+
+        // a pure choice list: plain rows, no icons
+        private void OpenMeasurePicker(SkFilterMeasures.Measure m, Action refresh)
+        {
+            var labels = new string[m.Choices.Length + 1];
+            labels[0] = GetString(Resource.String.sk_measure_default_value, SkFilterMeasures.Format(m, m.Default));
+            for (int i = 0; i < m.Choices.Length; i++)
+                labels[i + 1] = SkFilterMeasures.Format(m, m.Choices[i]);
+            var builder = new Google.Android.Material.Dialog.MaterialAlertDialogBuilder(this);
+            builder.SetTitle(m.LabelRes);
+            builder.SetItems(labels, (s, e) =>
+            {
+                SkFilterMeasures.Set(this, m, e.Which == 0 ? (float?)null : m.Choices[e.Which - 1]);
+                refresh();
+            });
+            Kp2aTheme.ApplyAlertDialog(builder.Show());
         }
 
         private void BuildLanguage()

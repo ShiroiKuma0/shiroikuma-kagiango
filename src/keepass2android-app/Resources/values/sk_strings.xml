@@ -122,6 +122,15 @@
   <string name="theme_role_filter_group_sort">Group “Sort by”</string>
   <string name="theme_role_filter_expired">Filter “Exclude expired”</string>
   <string name="theme_role_filter_mode">Search mode tokens</string>
+  <string name="sk_measure_subgroup">Measures</string>
+  <string name="sk_measure_default_value">Default (%1$s)</string>
+  <string name="sk_measure_filter_frame_off">Frame of a chip that is off</string>
+  <string name="sk_measure_filter_frame_on">Frame of a chip that is on</string>
+  <string name="sk_measure_filter_glow_width">Glow width</string>
+  <string name="sk_measure_filter_glow_strength">Glow strength</string>
+  <string name="sk_measure_filter_badge_size">Badge size</string>
+  <string name="sk_measure_filter_badge_text">Badge number size</string>
+  <string name="sk_measure_filter_panel_radius">Fold-under corner radius</string>
   <string name="sk_ui_reset_filter_order">Reset filter order</string>
   <string name="sk_ui_reset_filter_order_desc">Put the filter chips, their groups and the pinned filters back as they were, on every screen</string>
   <string name="sk_ui_reset_filter_order_done">The filter order is back to its default.</string>

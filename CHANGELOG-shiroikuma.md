@@ -6,6 +6,14 @@ release newly brings from upstream. Upstream keeps no changelog file; its notes 
 `ChangeLog_<X_Y>` of its strings. The fork's entries of the in-app change log are generated from the
 `### 白い熊 鍵暗号` parts of this file when the app is built (`build-scripts/fork-changelog.py`).
 
+## Unreleased
+
+### 白い熊 鍵暗号
+
+#### Filters — a tick when a chip can be dragged, and the measures on the UI page
+- **A short vibration when a held filter chip or group heading is ready to move** — the system’s long-press tick, once, when the drag starts. A plain tap does not vibrate, nor does the explanation that opens when a held chip is let go without moving.
+- **The measures of the filter look are settings of the UI page**, under “Measures” in the section “Filters”: the frame of a chip that is off (1.25 dp) and that is on (3 dp), the glow’s width (3 dp) and strength (100 %), the badge’s size (16 dp) and its number (10 sp), and the fold-under’s corner radius (14 dp). Each list offers “Default” first. They travel in the export with the colours.
+
 ## 1.16-r2+008 — 2026-12-20
 
 ### 白い熊 鍵暗号
