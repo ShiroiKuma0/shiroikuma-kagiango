@@ -6,11 +6,11 @@
 
 **A KeePass 2.x password manager for Android, restyled head-to-toe in signature black-yellow.**
 
-A fork of [keepass2android](https://github.com/PhilippC/keepass2android) with **major additions**: a per-element theming page (colors and fonts for every surface), a one-ZIP export/import of every setting, a sister-app backup door that checks who is knocking, an app-drawn black-yellow fingerprint dialog, a chronologically merged fork+upstream change log, a built-in leak tracer, no donation prompts, and the offline-only NoNet build.
+A fork of [keepass2android](https://github.com/PhilippC/keepass2android) with **major additions**: a per-element theming page (colors and fonts for every surface), a one-ZIP export/import of every setting, a sister-app backup door that checks who is knocking, an app-drawn black-yellow fingerprint dialog, one filter look for groups and search results, a chronologically merged fork+upstream change log, a built-in leak tracer and timer trace, no background CPU drain, no donation prompts, and the offline-only NoNet build.
 
 Installs **side-by-side** with Keepass2Android (app id `shiroikuma.kagiango`). Built for **arm64-v8a**.
 
-**📥 Latest release: [`1.16-r2+007`](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases)
+**📥 Latest release: [`1.16-r2+012`](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-kagiango/releases)
 
 </div>
 
@@ -56,6 +56,12 @@ The system biometric prompt renders outside the app and ignores theming — so t
 
 ## 🔍 A leak tracer that names the holder
 Switch on **Diagnostics → Leak trace** on the UI page and, a few seconds after any screen closes, the app forces a full collection, checks whether that screen is really gone, and if it is not, walks the object graph — from its own static fields, those of every loaded library, timers and everything Android holds — to write down **the chains of fields still leading to it**. It looks again after 30 seconds, 5 minutes and 20 minutes, and records when a screen is finally let go. The search runs on its own thread and switches itself off if it ever fails to finish. Off by default; it writes plain `.txt` files under the app's own `diag/` directory. Independently of the switch, the app collects once a few minutes after it leaves the front, so closed screens do not linger for hours.
+
+## 🧹 Filters you can see — groups and search results alike
+The search field is always under the title row, with the filters that are on shown as tokens beside it — each with a ✕ to switch it off. A round button opens the **fold-under**: one line per group (“Show only”, “Search in”, “Sort by”), chips with a 3 dp frame and a glow when on, never a fill. Hold a chip to drag it within its group or up into the row to pin it; a short vibration says it is ready to move. Colours and measures of every part are settings of the UI page, and travel in the export.
+
+## 🔋 Quiet in the background
+Upstream's KeePassLib reads the app's own process handle for extra entropy; on Android that makes .NET poll every 100 ms for the app's own exit, for as long as it lives — nearly seven hours of processor time in a week, measured. 白い熊 鍵暗号 does not read it, and has no leaked keyboard-switch timers or stacked TOTP refreshes either: idle, it does nothing. Found with **Diagnostics → Timer trace**, which lists every active .NET timer once a minute, with what it runs and how often.
 
 ## 📜 Merged change log
 The change-log dialog shows the fork's own dated entries merged chronologically on top of the upstream history — one themed black-yellow timeline of everything, from upstream 0.7 to the newest fork build.
