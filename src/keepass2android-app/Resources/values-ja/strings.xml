@@ -53,6 +53,9 @@
   <string name="diag_leaks_tag">kagiango-leaks</string>
   <string name="diag_leaks_qualifier">diag/ ファイル</string>
   <string name="diag_leaks_desc">画面を閉じた後もメモリに残っていないかを調べ、残っていればそれを保持しているものを files/diag/kagiango-leaks_&lt;日付&gt;.txt に書き込みます。調べるたびにアプリが一瞬止まります。</string>
+  <string name="diag_timers_title">タイマー追跡</string>
+  <string name="diag_timers_tag">kagiango-timers</string>
+  <string name="diag_timers_desc">1 分ごとに、アプリで動いているすべてのタイマー（実行する処理と間隔）と、バックグラウンドでの処理量を files/diag/kagiango-timers_&lt;日付&gt;.txt に書き込みます。</string>
   <string name="theme_app_language">アプリの言語</string>
   <string name="theme_section_language">言語</string>
   <string name="theme_section_titlebar">タイトル行</string>

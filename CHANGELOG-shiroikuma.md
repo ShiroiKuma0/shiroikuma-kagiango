@@ -14,6 +14,16 @@ release newly brings from upstream. Upstream keeps no changelog file; its notes 
 - **A short vibration when a held filter chip or group heading is ready to move** — the system’s long-press tick, once, when the drag starts. A plain tap does not vibrate, nor does the explanation that opens when a held chip is let go without moving.
 - **The measures of the filter look are settings of the UI page**, under “Measures” in the section “Filters”: the frame of a chip that is off (1.25 dp) and that is on (3 dp), the glow’s width (3 dp) and strength (100 %), the badge’s size (16 dp) and its number (10 sp), and the fold-under’s corner radius (14 dp). Each list offers “Default” first. They travel in the export with the colours.
 
+#### No more work in the background
+- **鍵暗号 no longer wakes ten times a second while nobody uses it.** When the random number generator was first used — on opening a database — it read the app’s own process handle for extra entropy. On Android, .NET then watches for the app’s own exit by checking every 100 ms, for as long as the app lives. That was the whole background load: about 23 timer wake-ups a second and nearly seven hours of processor time in a week. The handle is no longer read; the other sources of entropy and the system’s random number generator stay.
+- Found with the new timer trace (below), which named the waiting loop in its first look.
+- **The screen that switches to the 鍵暗号 keyboard no longer leaves a timer behind.** It checked twice a second whether the keyboard had been switched, and went on checking for the life of the app after it had closed; every switch added another check. The check now runs only while that screen is in front, and stops when it closes.
+- **Opening an entry with TOTP again and again no longer stacks background refreshes of its code** — the newest one replaces the one before.
+- **The TOTP countdown of an entry runs once**, also when the entry is left and opened again within a second.
+
+#### Diagnostics — a timer trace
+- **A new switch “Timer trace”** on the UI page, under Diagnostics, off by default. While it is on, the app writes once a minute every timer it has running — what it runs, what it belongs to, how often — and how much work it did in the background, to `files/diag/kagiango-timers_<date>.txt`. It is there to find what keeps the app busy while nobody uses it.
+
 ## 1.16-r2+008 — 2026-12-20
 
 ### 白い熊 鍵暗号

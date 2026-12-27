@@ -65,7 +65,40 @@ namespace keepass2android
       get { return PackageName + "/keepass2android.softkeyboard.KP2AKeyboard"; }
     }
 
-    private Timer _timer;
+    // Fork: the check whether the keyboard has been switched runs on the main thread and only while this
+    // screen is in front. Upstream used a repeating System.Threading.Timer that was never disposed: it
+    // went on firing twice a second for the life of the process after the screen had closed, and every
+    // switch to the keyboard added another one (23 thread-pool wake-ups a second measured after a week).
+    private const long SwitchCheckMs = 500;
+    private readonly Handler _checkHandler = new Handler(Looper.MainLooper);
+    private Java.Lang.Runnable _switchCheck;
+
+    private void StopSwitchCheck()
+    {
+      if (_switchCheck != null)
+        _checkHandler.RemoveCallbacks(_switchCheck);
+      _switchCheck = null;
+    }
+
+    private void StartSwitchCheck()
+    {
+      StopSwitchCheck();
+      Java.Lang.Runnable check = null;
+      check = new Java.Lang.Runnable(() =>
+      {
+        if (_switchCheck != check || IsFinishing || IsDestroyed)
+          return;
+        if (!NeedsKeyboardSwitch())
+        {
+          StopSwitchCheck();
+          Finish();
+          return;
+        }
+        _checkHandler.PostDelayed(check, SwitchCheckMs);
+      });
+      _switchCheck = check;
+      _checkHandler.PostDelayed(check, SwitchCheckMs);
+    }
 
     protected override void OnResume()
     {
@@ -88,14 +121,7 @@ namespace keepass2android
           Keepass2android.Kbbridge.ImeSwitcher.SwitchToKeyboard(this, Kp2aInputMethodName, false);
           Kp2aLog.Log("ShowIMEPicker done.");
         }, 1000);
-        var timeToWait = TimeSpan.FromMilliseconds(500);
-        _timer = new Timer(obj =>
-        {
-          RunOnUiThread(() =>
-                  {
-                    if (!NeedsKeyboardSwitch()) Finish();
-                  });
-        }, null, timeToWait, timeToWait);
+        StartSwitchCheck();
       }
       else
         Finish();
@@ -105,7 +131,14 @@ namespace keepass2android
     {
       Kp2aLog.Log("SwitchImeActivity.OnPause");
       base.OnPause();
+      StopSwitchCheck();
       Finish();
+    }
+
+    protected override void OnDestroy()
+    {
+      StopSwitchCheck();
+      base.OnDestroy();
     }
 
     private bool NeedsKeyboardSwitch()

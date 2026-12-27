@@ -83,7 +83,7 @@ namespace keepass2android
     {
       var adapter = TryGetAdapter(App.Kp2a.LastOpenedEntry);
       if (adapter != null)
-        new UpdateTotpTimerTask(LocaleManager.LocalizedAppContext, adapter).Run();
+        UpdateTotpTimerTask.StartNewChain(LocaleManager.LocalizedAppContext, adapter).Run();
     }
   }
 }

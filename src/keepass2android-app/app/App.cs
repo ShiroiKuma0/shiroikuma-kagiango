@@ -1219,6 +1219,7 @@ namespace keepass2android
 
       _uiThreadHandler = new Handler(Looper.MainLooper);
       LeakTracer.Install(app); // Fork: records destroyed screens that stay in memory.
+      TimerTracer.Install(app); // Fork: lists the active .NET timers once a minute.
 
 #if DEBUG
       foreach (UiStringKey key in Enum.GetValues(typeof(UiStringKey)))

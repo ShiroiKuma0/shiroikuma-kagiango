@@ -54,6 +54,9 @@
   <string name="diag_leaks_tag">kagiango-leaks</string>
   <string name="diag_leaks_qualifier">diag/ file</string>
   <string name="diag_leaks_desc">After a screen closes, checks whether it stays in memory and, if it does, writes what holds it to files/diag/kagiango-leaks_&lt;date&gt;.txt. Each check pauses the app for a moment.</string>
+  <string name="diag_timers_title">Timer trace</string>
+  <string name="diag_timers_tag">kagiango-timers</string>
+  <string name="diag_timers_desc">Once a minute, lists every timer the app has running — what it runs and how often — and how much work the app did in the background, in files/diag/kagiango-timers_&lt;date&gt;.txt.</string>
   <string name="theme_app_language">App language</string>
   <string name="theme_section_language">Language</string>
   <string name="theme_section_titlebar">Title row</string>

@@ -1147,8 +1147,13 @@ namespace keepass2android
       }
     }
 
+    // Fork: one countdown loop per screen. A pause and resume within a second (a dialog, a quick switch)
+    // used to leave the previous loop running beside the new one; each resume now ends the older loop.
+    private int _totpCountdownGeneration;
+
     private async Task UpdateTotpCountdown()
     {
+      int generation = System.Threading.Interlocked.Increment(ref _totpCountdownGeneration);
       if (App.Kp2a.LastOpenedEntry == null)
         return;
       var totpData = new Kp2aTotp().TryGetTotpData(App.Kp2a.LastOpenedEntry);
@@ -1161,7 +1166,8 @@ namespace keepass2android
       var progressBar = FindViewById<ProgressBar>(Resource.Id.TotpCountdownProgressBar);
 
       int lastSecondsLeft = -1;
-      while (!isPaused && progressBar != null)
+      while (!isPaused && progressBar != null
+             && generation == System.Threading.Volatile.Read(ref _totpCountdownGeneration))
       {
 
         int secondsLeft = totpProvider.Timer;

@@ -221,9 +221,11 @@ namespace KeePassLib.Cryptography
       try
       {
         p = Process.GetCurrentProcess();
-        // Not supported in Mono 1.2.6:
-        pb = MemUtil.Int64ToBytes(p.Handle.ToInt64());
-        MemUtil.Write(ms, pb);
+        // Fork: p.Handle is not read. On Linux/Android .NET has no real process handle: reading it makes
+        // the runtime watch for the exit of the process, which for its own process it does by polling
+        // every 100 ms for as long as the app lives (Process.WaitForExitAsync). Disposing p does not stop
+        // it. Measured on 2026-12-27 as the app's whole background load: ~23 timer wake-ups a second,
+        // nearly seven hours of CPU in a week. The remaining values and the system RNG give the entropy.
         pb = MemUtil.Int32ToBytes(p.HandleCount);
         MemUtil.Write(ms, pb);
         pb = MemUtil.Int32ToBytes(p.Id);

@@ -440,6 +440,11 @@ namespace keepass2android
                 null, out _, out _, Resource.Drawable.baseline_history_24, IconRole.View);
             AddTagLine(leakRow, GetString(Resource.String.diag_leaks_tag), GetString(Resource.String.diag_leaks_qualifier));
             AttachSwitch(leakRow, LeakTracer.IsEnabled(this), value => LeakTracer.SetEnabled(this, value));
+
+            var timerRow = AddDetailRow(Resource.String.diag_timers_title, GetString(Resource.String.diag_timers_desc), 1,
+                null, out _, out _, Resource.Drawable.baseline_history_24, IconRole.View);
+            AddTagLine(timerRow, GetString(Resource.String.diag_timers_tag), GetString(Resource.String.diag_leaks_qualifier));
+            AttachSwitch(timerRow, TimerTracer.IsEnabled(this), value => TimerTracer.SetEnabled(this, value));
         }
 
         private void BuildMaintenance()

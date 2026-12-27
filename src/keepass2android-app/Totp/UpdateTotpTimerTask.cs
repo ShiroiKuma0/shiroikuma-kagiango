@@ -32,16 +32,32 @@ namespace PluginTOTP
     private readonly Context _context;
     private readonly ITotpPluginAdapter _adapter;
 
-    public UpdateTotpTimerTask(Context context, ITotpPluginAdapter adapter)
+    // Fork: one refresh chain at a time. Upstream started a new chain every time an entry with TOTP was
+    // opened, and every chain went on rescheduling itself until the database was locked, so opening
+    // entries with TOTP again and again stacked chains that all regenerated the code in the background.
+    // Starting a chain raises the generation; a task of an older generation ends its chain.
+    private static int _generation;
+    private readonly int _myGeneration;
+
+    private UpdateTotpTimerTask(Context context, ITotpPluginAdapter adapter, int generation)
     {
       _context = context;
       _adapter = adapter;
+      _myGeneration = generation;
+    }
+
+    /// <summary>Starts a new refresh chain and ends any chain still running.</summary>
+    public static UpdateTotpTimerTask StartNewChain(Context context, ITotpPluginAdapter adapter)
+    {
+      return new UpdateTotpTimerTask(context, adapter, System.Threading.Interlocked.Increment(ref _generation));
     }
 
     public override void Run()
     {
       try
       {
+        if (_myGeneration != System.Threading.Volatile.Read(ref _generation))
+          return; //a newer chain has taken over
         if (App.Kp2a.LastOpenedEntry == null)
           return; //DB was locked
 
@@ -59,7 +75,7 @@ namespace PluginTOTP
           //update, but that's inexpensive and relatively rare
           BroadcastNewTotp(totp);
           //restart timer
-          new Java.Util.Timer().Schedule(new UpdateTotpTimerTask(_context, _adapter), 1000 * prov.Timer);
+          new Java.Util.Timer().Schedule(new UpdateTotpTimerTask(_context, _adapter, _myGeneration), 1000 * prov.Timer);
         }
       }
       catch (Exception e)
